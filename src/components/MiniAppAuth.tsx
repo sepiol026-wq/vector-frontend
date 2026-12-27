@@ -5,21 +5,119 @@ import { haptic, openExternal, option, requestFile, supported, telegram, type Te
 
 let pending: Promise<boolean> | null = null;
 let sdk: Promise<TelegramApp|undefined> | undefined;
+let memoryInitData = "";
+const INIT_STORAGE_KEY = "vector_tg_initdata";
+const MINIAPP_STORAGE_KEY = "vector_miniapp";
+
+function readStored(key: string) {
+  try { return sessionStorage.getItem(key) ?? ""; } catch { return ""; }
+}
+function writeStored(key: string, value: string) {
+  try { sessionStorage.setItem(key, value); } catch {}
+}
+function urlParams() {
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const search = new URLSearchParams(location.search);
+  return { hash, search };
+}
+
+/** Keeps the signed launch payload alive when Telegram drops the hash on navigation or a redirect. */
+export function miniAppInitData() {
+  const live = telegram()?.initData;
+  if (live) {
+    memoryInitData = live;
+    writeStored(INIT_STORAGE_KEY, live);
+    writeStored(MINIAPP_STORAGE_KEY, "1");
+    return live;
+  }
+  const { hash, search } = urlParams();
+  const fromUrl = hash.get("tgWebAppData") || search.get("tgWebAppData");
+  if (fromUrl) {
+    memoryInitData = fromUrl;
+    writeStored(INIT_STORAGE_KEY, fromUrl);
+    writeStored(MINIAPP_STORAGE_KEY, "1");
+    return fromUrl;
+  }
+  const cached = memoryInitData || readStored(INIT_STORAGE_KEY);
+  if (cached) {
+    memoryInitData = cached;
+    writeStored(MINIAPP_STORAGE_KEY, "1");
+  }
+  return cached;
+}
+
+export function miniAppStartParam() {
+  const { hash, search } = urlParams();
+  const direct = hash.get("tgWebAppStartParam") || search.get("tgWebAppStartParam") || search.get("startapp") || search.get("start_param");
+  if (direct) return direct;
+  const app = telegram() as (TelegramApp & { initDataUnsafe?: { start_param?: string } }) | undefined;
+  if (app?.initDataUnsafe?.start_param) return app.initDataUnsafe.start_param;
+  const raw = miniAppInitData();
+  if (raw) {
+    try { return new URLSearchParams(raw).get("start_param") ?? ""; } catch {}
+  }
+  return "";
+}
+
 export function isMiniApp() {
-  return Boolean(telegram()?.initData || /(?:^|[#&?])tgWebAppData=/.test(location.hash));
+  if (miniAppInitData()) return true;
+  if (readStored(MINIAPP_STORAGE_KEY) === "1") return true;
+  try {
+    return Boolean((window as Window & { Telegram?: { WebView?: unknown } }).Telegram?.WebView);
+  } catch { return false; }
+}
+
+function restoreTelegramInitData(app: TelegramApp | undefined) {
+  if (!app) return app;
+  const raw = miniAppInitData();
+  if (!raw) return app;
+  if (!app.initData) {
+    try { app.initData = raw; } catch {}
+  }
+  const params = new URLSearchParams(raw);
+  const unsafe = app as TelegramApp & { initDataUnsafe?: Record<string, unknown> };
+  unsafe.initDataUnsafe ??= {};
+  if (!unsafe.initDataUnsafe.start_param) {
+    const start = params.get("start_param");
+    if (start) unsafe.initDataUnsafe.start_param = start;
+  }
+  if (!unsafe.initDataUnsafe.user) {
+    const user = params.get("user");
+    if (user) { try { unsafe.initDataUnsafe.user = JSON.parse(user); } catch {} }
+  }
+  if (!unsafe.initDataUnsafe.auth_date) {
+    const authDate = Number(params.get("auth_date"));
+    if (authDate) unsafe.initDataUnsafe.auth_date = authDate;
+  }
+  if (!unsafe.initDataUnsafe.hash) {
+    const hash = params.get("hash");
+    if (hash) unsafe.initDataUnsafe.hash = hash;
+  }
+  return app;
 }
 
 async function loadSDK() {
+  if (!isMiniApp()) return undefined;
   const present = telegram();
-  if(present || !isMiniApp()) return present;
-  sdk ??= new Promise(resolve=>{
+  if (present) return restoreTelegramInitData(present);
+  sdk ??= new Promise<TelegramApp|undefined>(resolve=>{
     const script = document.createElement("script");
     script.async=true;
     script.src="https://telegram.org/js/telegram-web-app.js";
-    const done=()=>{clearTimeout(timer);resolve(telegram())};
+    let settled=false;
+    const done=()=>{
+      if (settled) return;
+      settled=true;
+      clearTimeout(timer);
+      resolve(restoreTelegramInitData(telegram()));
+    };
     const timer=setTimeout(done,6000);
-    script.onload=script.onerror=done;
+    script.onload=done;
+    script.onerror=done;
     document.head.appendChild(script);
+  }).then(app=>{
+    if (!app) sdk = undefined;
+    return app;
   });
   return sdk;
 }
@@ -28,7 +126,7 @@ export function bootstrapMiniAppSession(): Promise<boolean> {
   if(!isMiniApp()) return Promise.resolve(false);
   pending ??= (async()=>{
     // Capture Telegram's signed parameters before a router can remove the hash.
-    const initData = telegram()?.initData || new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
+    const initData = miniAppInitData();
     if (!initData) return false;
     const response=await fetch("/api/auth/miniapp", {
       method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin",
@@ -81,8 +179,17 @@ function tap(event:MouseEvent){
     let link:URL|null=null;
     try{link=href?new URL(href,location.href):null}catch{}
     const app=telegram();
-    if(link&&link.origin===location.origin&&link.pathname.replace(/\/+$/,"")==="/api/auth/github"&&app?.initData){
-      startGithubAuth(link.href,app,event);
+    if(link&&link.origin===location.origin&&link.pathname.replace(/\/+$/,"")==="/api/auth/github"&&(app?.initData||isMiniApp())){
+      event.preventDefault();
+      if(app?.initData){
+        startGithubAuth(href,app,event);
+        return;
+      }
+      void loadSDK().then(loaded=>{
+        const targetApp=loaded??telegram();
+        if(targetApp){startGithubAuth(href,targetApp,event);return;}
+        window.open(href,"_blank","noopener,noreferrer");
+      });
       return;
     }
     // GitHub and other external pages cannot be opened inside the Telegram WebView.
@@ -164,9 +271,13 @@ function attach(app:TelegramApp,backToPage:()=>void){
   const events=["safeAreaChanged","contentSafeAreaChanged","viewportChanged","fullscreenChanged","fullscreenFailed","activated"];
   events.forEach(event=>app.onEvent?.(event,sync));
   if(supported(app,"6.1"))app.BackButton?.onClick(go);
+  const resume=()=>{ if(document.visibilityState!=="hidden") sync(); };
   window.addEventListener("vector-navigation",nav);
   window.addEventListener("popstate",nav);
   window.addEventListener("vector-modal",nav);
+  window.addEventListener("pageshow",resume);
+  window.addEventListener("focus",resume);
+  document.addEventListener("visibilitychange",resume);
   optional(()=>app.setBackgroundColor?.("#070b0e"));
   if(supported(app,"6.9"))optional(()=>app.setHeaderColor?.("#070b0e"));
   if(supported(app,"7.10"))optional(()=>app.setBottomBarColor?.("#070b0e"));
@@ -179,6 +290,9 @@ function attach(app:TelegramApp,backToPage:()=>void){
     window.removeEventListener("vector-navigation",nav);
     window.removeEventListener("popstate",nav);
     window.removeEventListener("vector-modal",nav);
+    window.removeEventListener("pageshow",resume);
+    window.removeEventListener("focus",resume);
+    document.removeEventListener("visibilitychange",resume);
     if(supported(app,"6.1"))app.BackButton?.offClick(go);
     if(swipesLocked)optional(()=>app.enableVerticalSwipes?.());
   };
@@ -197,11 +311,28 @@ export function TelegramBridge() {
     let detach:(()=>void)|undefined;
     const stop=listenToMobile();
     const back=()=>{if(routes.current.size>1&&history.length>1)router.back();else router.replace("/search")};
-    void loadSDK().then(app=>{
-      if(!active || !app?.initData)return;
-      detach=attach(app,back);
-    });
-    return ()=>{active=false;detach?.();stop()};
+    const connect=()=>{
+      if(!active||detach||!isMiniApp())return;
+      void loadSDK().then(app=>{
+        if(!active||detach||!app)return;
+        restoreTelegramInitData(app);
+        if(!app.initData)return;
+        detach=attach(app,back);
+      });
+    };
+    const resume=()=>{if(document.visibilityState!=="hidden")connect()};
+    connect();
+    window.addEventListener("pageshow",resume);
+    window.addEventListener("focus",resume);
+    document.addEventListener("visibilitychange",resume);
+    return ()=>{
+      active=false;
+      window.removeEventListener("pageshow",resume);
+      window.removeEventListener("focus",resume);
+      document.removeEventListener("visibilitychange",resume);
+      detach?.();
+      stop();
+    };
   },[router]);
   return null;
 }

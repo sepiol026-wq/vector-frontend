@@ -54,8 +54,8 @@ export function ModuleBanner({src,className="",alt="",context="",priority=false,
   const art=index??artFor(alt,context);
   const style={"--art-x":[.12,50,99.88][art%3]+"%","--art-y":[.08,33.36,66.64,99.92][Math.floor(art/3)]+"%"} as CSSProperties;
   return <span className={"cover "+className} aria-hidden="true">
-    {!url||failed===url?<span className="cover-art" style={style}/>:
-      <img className="cover-image" src={url} alt="" decoding="async" loading={priority?"eager":"lazy"}
-        fetchPriority={priority?"high":"auto"} onError={()=>setFailed(url)}/>}
+    <span className="cover-art" style={style}/>
+    {url&&failed!==url&&<img className="cover-image" src={url} alt="" width={640} height={400} decoding="async" loading={priority?"eager":"lazy"}
+      fetchPriority={priority?"high":"auto"} onError={()=>setFailed(url)}/>}
   </span>;
 }

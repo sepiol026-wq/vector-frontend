@@ -169,7 +169,12 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
   const [busy,setBusy]=useState(false);
   const [mini,setMini]=useState(false);
   const {user,ratings}=profile;
-  useEffect(()=>setMini(isMiniApp()),[]);
+  useEffect(()=>{
+    const sync=()=>setMini(isMiniApp());
+    sync();
+    window.addEventListener("vector-native",sync);
+    return ()=>window.removeEventListener("vector-native",sync);
+  },[]);
   useEffect(()=>{
     let active=true;
     let pending=false;

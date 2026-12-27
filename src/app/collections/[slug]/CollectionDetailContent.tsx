@@ -96,6 +96,7 @@ export function CollectionDetailContent({
   const [loadingModules, setLoadingModules] = useState(true);
 
   const [notFound, setNotFound] = useState(false);
+  const [modulesError, setModulesError] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -123,13 +124,18 @@ export function CollectionDetailContent({
   const loadModulesPage = useCallback(
     async (page: number, append = false) => {
       setLoadingModules(true);
+      setModulesError(false);
       try {
         const r = await fetch(
           `/api/collections/${encodeURIComponent(slug)}/modules?page=${page}&limit=${modulesperpage}`,
           { cache: "no-cache" },
         );
-        if (!r.ok) {
+        if (r.status === 404) {
           setNotFound(true);
+          return;
+        }
+        if (!r.ok) {
+          setModulesError(true);
           return;
         }
         const data = (await r.json()) as {
@@ -143,7 +149,7 @@ export function CollectionDetailContent({
         setHasMore(data.has_more);
         setModulesPage(page);
       } catch {
-        setNotFound(true);
+        setModulesError(true);
       } finally {
         setLoadingModules(false);
       }
@@ -538,6 +544,13 @@ export function CollectionDetailContent({
               <div style={{ height: 12, width: "35%", borderRadius: 4, background: "#111" }} />
             </div>
           ))
+        ) : modulesError && modules.length === 0 ? (
+          <div className="glass-card" role="alert" style={{ textAlign: "center", padding: 40, gridColumn: "1 / -1" }}>
+            <p className="muted">{lang === "en" ? "Could not load modules." : "Не удалось загрузить модули."}</p>
+            <button type="button" className="load-more-btn" onClick={() => loadModulesPage(1)} disabled={loadingModules}>
+              {lang === "en" ? "Try again" : "Попробовать снова"}
+            </button>
+          </div>
         ) : modules.length === 0 ? (
           <div className="glass-card" style={{ textAlign: "center", padding: 40, gridColumn: "1 / -1" }}>
             <p className="muted">{lang === "en" ? "This collection is empty." : "Коллекция пуста."}</p>

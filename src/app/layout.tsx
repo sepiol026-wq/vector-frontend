@@ -12,7 +12,7 @@ import "@/components/shell.css";
 import "@/components/surfaces.css";
 
 export const viewport: Viewport = {
-  width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#070b0e", colorScheme:"dark",
+  width: "device-width", initialScale: 1, maximumScale: 1, userScalable: false, viewportFit: "cover", themeColor: "#070b0e", colorScheme:"dark",
 };
 
 export async function generateMetadata(): Promise<Metadata> {

@@ -25,6 +25,7 @@
 :root[data-scene=dune]{--accent:#ffc58c;--accent-rgb:255 197 140;--tint:#302116;--canvas:#0e0a09;--surface:#1a1716}
 :root[data-theme=amoled]{--canvas:#000;--surface:#0b0c0e}
 html[data-theme], html[data-theme] body{min-height:100dvh;background:var(--canvas);color:var(--ink);font-family:var(--font);margin:0;line-height:1.45;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+html,body{overflow-x:clip;overscroll-behavior-x:none;touch-action:manipulation}
 html{scroll-padding-top:18px}
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 ::selection{background:rgb(var(--accent-rgb)/.25);color:white}

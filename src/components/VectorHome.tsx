@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo, type RefObject } from "react";
-import dynamic from "next/dynamic";
 import {
   ArrowRightIcon, ArrowUpIcon, ClockCounterClockwiseIcon, FireIcon, GameControllerIcon,
   ListBulletsIcon, MagnifyingGlassIcon, MusicNotesIcon, ShuffleIcon, SparkleIcon, SquaresFourIcon,
@@ -20,10 +19,8 @@ import { useCatalog } from "./useCatalog";
 import { VectorSelect } from "./PrivacySelect";
 import "./catalog.css";
 
-const panelLoader=()=>import("./Personal");
-const Personal=dynamic(()=>panelLoader().then(m=>m.Personal),{
-  loading:()=> <div className="personal-wait v-skeleton"/>,
-});
+import { Personal } from "./Personal";
+import { miniAppInitData, miniAppStartParam } from "./MiniAppAuth";
 
 const categories=[
   {ru:"Музыка",en:"Music",icon:MusicNotesIcon},
@@ -158,9 +155,6 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
       setSelected(null);
     };
     const position=()=>setLift(window.scrollY>650);
-    const warm=window.setTimeout(()=>{
-      if(!(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData)void panelLoader().catch(()=>{});
-    },1800);
     position();
     window.addEventListener("scroll",position,{passive:true});
     window.addEventListener("vector-profile-updated",onProfile);
@@ -171,10 +165,46 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
       window.removeEventListener("scroll",position);
       window.removeEventListener("vector-profile-updated",onProfile);
       window.removeEventListener("vector-lang-change",language);
-      clearTimeout(warm);
     };
   },[]);
 
+  const tabRef=useRef(tab);
+  tabRef.current=tab;
+  useEffect(()=>{
+    let cancelled=false;
+    const timers:number[]=[];
+    const handle=()=>{
+      if(cancelled)return true;
+      const start=miniAppStartParam();
+      if(!/^github(?:_profile)?$/i.test(start))return false;
+      const raw=miniAppInitData();
+      let launch="";
+      try{const p=new URLSearchParams(raw);launch=(p.get("auth_date")||"")+":"+(p.get("hash")||"");}catch{}
+      const key=start+":"+launch;
+      try{
+        if(sessionStorage.getItem("vector_start_param")===key)return true;
+        sessionStorage.setItem("vector_start_param",key);
+      }catch{}
+      if(tabRef.current!=="profile"){
+        setFilters(initial);
+        scroll.current.search=0;
+        setTab("profile");
+        setSelected(null);
+        writeLocation("profile",initial,true);
+        requestAnimationFrame(()=>window.scrollTo({top:0,behavior:"instant"}));
+      }
+      return true;
+    };
+    if(handle())return;
+    const stop=()=>{
+      window.removeEventListener("vector-native",retry);
+      for(const timer of timers)clearTimeout(timer);
+    };
+    const retry=()=>{if(handle())stop()};
+    window.addEventListener("vector-native",retry);
+    for(const ms of [120,400,900,1800,3200])timers.push(window.setTimeout(retry,ms));
+    return ()=>{cancelled=true;stop()};
+  },[]);
   useEffect(()=>{
     if(tab!=="profile")return;
     const controller=new AbortController();
@@ -246,7 +276,7 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
   return <>
     <Landscape/>
     <NavBar user={profile.user} tabs={nav} lang={lang} onUserClick={()=>navigate("profile")} profile={tab==="profile"} onExplore={reset}/>
-    <main className="v-page" key={tab}>
+    <main className="v-page">
       {tab!=="search"?
         <Personal tab={tab} lang={lang} profile={profile} onProfile={setProfile} onSearch={()=>navigate("search")} onLibrary={()=>navigate("collections")}/>:
         <>
@@ -272,7 +302,7 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
             {loading?(en?"Searching":"Идёт поиск"):(en?"Modules shown":"Модулей на экране")+" "+items.length}
           </div>
           <section aria-label={en?"Modules":"Модули"} aria-busy={loading} id="vector-results" className={"tiles"+(list?" list":"")}>
-            {items.map((item,i)=><CatalogCard key={item.id} item={item} lang={lang} priority={i<4} onOpen={open}
+            {items.map((item,i)=><CatalogCard key={item.id} item={item} lang={lang} priority={i<12} onOpen={open}
               userAction={actions.get(item.platform+"/"+item.source_owner+"/"+item.name)}/>)}
             {!items.length&&loading&&<LoadingCards/>}
           </section>
