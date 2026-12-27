@@ -4,6 +4,7 @@ if (origin) {
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("VECTOR_API_ORIGIN must be an HTTP(S) origin without credentials");
 }
 export default {
+  devIndicators: false,
   poweredByHeader: false,
   reactStrictMode: true,
   async rewrites() {

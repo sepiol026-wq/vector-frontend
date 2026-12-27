@@ -1,111 +1,65 @@
 "use client";
+import { useEffect, useState } from "react";
+import { ThumbsUpIcon, ThumbsDownIcon } from "@phosphor-icons/react";
+import { haptic } from "@/lib/tactile";
+import { toast } from "sonner";
+import { AuthRequiredModal } from "./AuthRequiredModal";
+import { json, type Platform, type Vote } from "@/lib/catalog";
+import type { Lang } from "@/lib/lang";
 
-import { useState } from "react";
-import { AuthRequiredModal } from "@/components/AuthRequiredModal";
-import { DislikeIcon, LikeIcon } from "@/components/RatingIcons";
-import { createRipple } from "@/lib/ripple";
-
-type RatingAction = "like" | "dislike";
-
-type RatingState = {
-  likes: number;
-  dislikes: number;
-  userAction: RatingAction | null;
-};
-
-export function ModuleRatingPanel({
-  owner,
-  moduleName,
-  initial,
-  lang = "ru",
-}: {
-  owner: string;
-  moduleName: string;
-  initial: RatingState;
-  lang?: "ru" | "en";
-}) {
-  const [state, setState] = useState(initial);
-  const [showLogin, setShowLogin] = useState(false);
-  const [busy, setBusy] = useState<RatingAction | null>(null);
-  const [animating, setAnimating] = useState<RatingAction | null>(null);
-  const [countBump, setCountBump] = useState<RatingAction | null>(null);
-  const [countDecay, setCountDecay] = useState<RatingAction | null>(null);
-
-  async function vote(action: RatingAction) {
-    const oldAction = state.userAction;
-    setBusy(action);
-    setAnimating(action);
-    const response = await fetch(
-      `/api/web/rate/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/${action}`,
-      { method: "POST", cache: "no-store" },
-    );
-    setBusy(null);
-
-    if (response.status === 401) {
-      setShowLogin(true);
-      setAnimating(null);
-      return;
-    }
-
-    if (!response.ok) {
-      setAnimating(null);
-      return;
-    }
-
-    const data = (await response.json()) as { summary: RatingState };
-    const newAction = data.summary.userAction;
-
-    if (oldAction && oldAction !== newAction) {
-      setCountDecay(oldAction);
-      setTimeout(() => {
-        setState(data.summary);
-        setCountBump(newAction!);
-        setCountDecay(null);
-        setTimeout(() => { setAnimating(null); setCountBump(null); }, 400);
-      }, 350);
-      setTimeout(() => setAnimating(null), 500);
-    } else {
-      setState(data.summary);
-      if (newAction === action) setCountBump(action);
-      setTimeout(() => { setAnimating(null); setCountBump(null); }, 500);
-    }
+export type RatingState={likes:number;dislikes:number;userAction:Vote|null};
+type Props={owner:string;moduleName:string;initial:RatingState;lang?:Lang;platform?:Platform;small?:boolean};
+export function ModuleRatingPanel({owner,moduleName,initial,lang="ru",platform="heroku",small}:Props){
+  const [rating,setRating]=useState(initial);
+  const [busy,setBusy]=useState(false);
+  const [login,setLogin]=useState(false);
+  const en=lang==="en";
+  const key=platform+"/"+owner+"/"+moduleName;
+  useEffect(()=>{
+    const receive=(event:Event)=>{
+      const updated=(event as CustomEvent).detail;
+      if(updated.key===key)setRating(updated.rating);
+    };
+    window.addEventListener("vector-rating",receive);
+    return ()=>window.removeEventListener("vector-rating",receive);
+  },[key]);
+  async function vote(action:Vote){
+    if(busy)return;
+    setBusy(true);
+    const previous=rating;
+    const next=rating.userAction===action?null:action;
+    setRating({
+      userAction:next,
+      likes:Math.max(0,rating.likes+Number(next==="like")-Number(rating.userAction==="like")),
+      dislikes:Math.max(0,rating.dislikes+Number(next==="dislike")-Number(rating.userAction==="dislike")),
+    });
+    try{
+      const path=`/api/web/rate/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/${action}?platform=${platform}`;
+      const {summary}=await json<{summary:RatingState}>(path,{method:"POST"});
+      setRating(summary);
+      window.dispatchEvent(new CustomEvent("vector-rating",{detail:{key,rating:summary}}));
+    }catch(err){
+      haptic("error");
+      setRating(previous);
+      const message=err instanceof Error?err.message:"";
+      if(message==="401")setLogin(true);
+      else if(message==="429")toast.error(en?"Wait a few seconds before voting again":"Подожди пару секунд перед следующей оценкой");
+      else toast.error(en?"Could not save your vote":"Не удалось сохранить оценку");
+    }finally{setBusy(false)}
   }
-
-  return (
-    <>
-      <div className="rating-panel">
-        <button
-          className={(state.userAction === "like" ? "selected" : "") + (animating === "like" ? " vote-pop-like" : "")}
-          disabled={busy !== null}
-          onMouseDown={(e) => createRipple(e)}
-          onClick={() => vote("like")}
-        >
-          <span className={animating === "like" ? "vote-pop" : ""}>
-            <LikeIcon />
-          </span>
-          <b className={(countBump === "like" ? "count-bump " : "") + (countDecay === "like" ? "decay-snap" : "")}>{state.likes}</b>
-          <em>{lang === "en" ? "like" : "лайк"}</em>
+  return <>
+    <div className={"v-rating"+(small?" small":"")}>
+      {(["like","dislike"] as const).map(action=>{
+        const isLike=action==="like";
+        const Icon=isLike?ThumbsUpIcon:ThumbsDownIcon;
+        const label=isLike?(en?"Like":"Нравится"):(en?"Dislike":"Не нравится");
+        return <button type="button" aria-label={label} aria-pressed={rating.userAction===action} title={label}
+          key={action} data-vote={action} disabled={busy} onClick={()=>void vote(action)}>
+            <Icon size={small?17:19} weight={rating.userAction===action?"fill":"regular"}/>
+            <span>{isLike?rating.likes:rating.dislikes}</span>
         </button>
-        <button
-          className={(state.userAction === "dislike" ? "selected" : "") + (animating === "dislike" ? " vote-pop-dislike" : "")}
-          disabled={busy !== null}
-          onMouseDown={(e) => createRipple(e)}
-          onClick={() => vote("dislike")}
-        >
-          <span className={animating === "dislike" ? "vote-pop" : ""}>
-            <DislikeIcon />
-          </span>
-          <b className={(countBump === "dislike" ? "count-bump " : "") + (countDecay === "dislike" ? "decay-snap" : "")}>{state.dislikes}</b>
-          <em>{lang === "en" ? "dislike" : "диз"}</em>
-        </button>
-      </div>
-        <AuthRequiredModal
-          open={showLogin}
-          title={lang === "en" ? "Sign in with Telegram" : "Войдите через Telegram"}
-          description={lang === "en" ? "After sign in you can leave likes and dislikes." : "После входа можно ставить лайки и дизлайки."}
-          onClose={() => setShowLogin(false)}
-          lang={lang}
-        />
-    </>
-  );
+      })}
+    </div>
+    {login&&<AuthRequiredModal lang={lang} title={en?"Sign in":"Войти"} description={en?"Sign in to vote.":"Войди, чтобы оценить модуль."} onClose={()=>setLogin(false)}/>}
+  </>
 }

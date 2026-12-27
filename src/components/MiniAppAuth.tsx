@@ -1,40 +1,172 @@
 "use client";
-
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { haptic, option, requestFile, supported, telegram, type TelegramApp } from "@/lib/tactile";
 
 let pending: Promise<boolean> | null = null;
+let sdk: Promise<TelegramApp|undefined> | undefined;
+export function isMiniApp() {
+  return Boolean(telegram()?.initData || /(?:^|[#&?])tgWebAppData=/.test(location.hash));
+}
+
+async function loadSDK() {
+  const present = telegram();
+  if(present || !isMiniApp()) return present;
+  sdk ??= new Promise(resolve=>{
+    const script = document.createElement("script");
+    script.async=true;
+    script.src="https://telegram.org/js/telegram-web-app.js";
+    const done=()=>{clearTimeout(timer);resolve(telegram())};
+    const timer=setTimeout(done,6000);
+    script.onload=script.onerror=done;
+    document.head.appendChild(script);
+  });
+  return sdk;
+}
 
 export function bootstrapMiniAppSession(): Promise<boolean> {
-  const tg = (window as any).Telegram?.WebApp;
-  tg?.ready();
-  if (!tg?.initData) return Promise.resolve(false);
-  pending ??= fetch("/api/auth/miniapp", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
-    cache: "no-store",
-    body: JSON.stringify({ initData: tg.initData }),
-  }).then(async response => {
-    if (!response.ok || !(await response.json()).ok) throw new Error("miniapp_auth_failed");
+  if(!isMiniApp()) return Promise.resolve(false);
+  pending ??= (async()=>{
+    // Capture Telegram's signed parameters before a router can remove the hash.
+    const initData = telegram()?.initData || new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
+    if (!initData) return false;
+    const response=await fetch("/api/auth/miniapp", {
+      method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin",
+      cache:"no-store", body:JSON.stringify({initData}),signal:AbortSignal.timeout(9000),
+    });
+    if(!response.ok || !(await response.json()).ok) throw new Error("miniapp_auth_failed");
     return true;
-  }).finally(() => { pending = null; });
+  })().finally(()=>{pending=null});
   return pending;
 }
 
-export function MiniAppAuth({ requireSession = false }: { requireSession?: boolean }) {
-  const router = useRouter();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    bootstrapMiniAppSession().then(authenticated => {
-      if (!active) return;
-      if (authenticated) router.refresh();
-      else if (requireSession) router.replace("/login?return_url=%2F");
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [requireSession, router]);
-  return <main aria-busy={!failed} style={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
-    <div role="status">{failed ? <>Не удалось войти. Откройте приложение заново в Telegram. <a href="/login">Войти другим способом</a></> : "Vector ···"}</div>
-  </main>;
+function tap(event:MouseEvent){
+  if(!(event.target instanceof Element)||event.button!==0||event.ctrlKey||event.metaKey)return;
+  const button=event.target.closest<HTMLElement>("button,a,[role=tab],[role=option]");
+  if(!button||button.matches(":disabled,[aria-disabled=true],[data-no-pulse]"))return;
+  if(button.matches(".v-tab,.v-language button,.scene-thumb,.feed-orders button,.suggestion,.view-switch button,[role=tab],[role=option],.v-rating button")){
+    if(!button.matches('[aria-current=page],[aria-selected=true]')||button.closest(".v-rating"))haptic("select");
+  }else if(button.matches(".primary,.tile-download,[download],.collection-btn-save,.vector-action-danger")){
+    haptic("medium");
+  }else haptic(button.matches(".v-icon,.clear-query,.cmd-copy,.modal-close")?"soft":"light");
+  // A Mini App download is handled by the system sheet. Signed module links do not need cookies.
+  if(button instanceof HTMLAnchorElement&&button.hasAttribute("download")&&button.dataset.filename){
+    if(requestFile(button.href,button.dataset.filename))event.preventDefault();
+  }
+}
+
+function listenToMobile(){
+  const root=document.documentElement;
+  const viewport=window.visualViewport;
+  let tall=viewport?.height??innerHeight;
+  let timer=0;
+  const sync=()=>{
+    const height=viewport?.height??innerHeight;
+    const active=document.activeElement?.matches("textarea,input:not([type=checkbox]):not([type=radio]),[contenteditable=true]");
+    if(!active)tall=Math.max(height,innerHeight);
+    const keyboard=Boolean(active&&Math.max(tall,innerHeight,telegram()?.viewportStableHeight??0)-height>120);
+    root.toggleAttribute("data-keyboard",keyboard);
+    root.style.setProperty("--screen-height",Math.round(height)+"px");
+  };
+  const change=()=>{clearTimeout(timer);timer=window.setTimeout(sync,80)};
+  const select=(e:Event)=>{if((e.target as Element)?.matches("select,input[type=radio]"))haptic("select")};
+  sync();
+  viewport?.addEventListener("resize",sync);
+  window.addEventListener("resize",sync);
+  document.addEventListener("focusin",change);
+  document.addEventListener("focusout",change);
+  document.addEventListener("click",tap,true);
+  document.addEventListener("change",select,true);
+  return ()=>{
+    clearTimeout(timer);
+    viewport?.removeEventListener("resize",sync);
+    window.removeEventListener("resize",sync);
+    document.removeEventListener("focusin",change);
+    document.removeEventListener("focusout",change);
+    document.removeEventListener("click",tap,true);
+    document.removeEventListener("change",select,true);
+  };
+}
+
+function attach(app:TelegramApp,backToPage:()=>void){
+  const root=document.documentElement;
+  root.dataset.miniapp="true";
+  root.dataset.client=app.platform||"unknown";
+  const mobile=/^(ios|android|android_x)$/.test(app.platform??"")||(!app.platform&&navigator.maxTouchPoints>0);
+  const optional=(fn:()=>void)=>{try{fn()}catch{/* An older Telegram client may not expose this capability. */}};
+  const sync=()=>{
+    root.toggleAttribute("data-fullscreen",Boolean(app.isFullscreen));
+    for(const side of ["top","bottom","left","right"] as const){
+      const inset=Math.max(0,app.safeAreaInset?.[side]??0);
+      const content=Math.max(0,app.contentSafeAreaInset?.[side]??0);
+      root.style.setProperty("--native-"+side,inset+"px");
+      root.style.setProperty("--controls-"+side,content+"px");
+    }
+    window.dispatchEvent(new Event("vector-native"));
+  };
+  let swipesLocked=false;
+  const nav=()=>{
+    const modal=document.querySelector("dialog[open]");
+    const home=location.pathname==="/"||location.pathname==="/search"||location.pathname==="/login";
+    const nested=new URLSearchParams(location.search).has("tab");
+    if(!home||modal||nested)app.BackButton?.show();
+    else app.BackButton?.hide();
+    if(supported(app,"7.7")&&swipesLocked!==!!modal){
+      swipesLocked=!!modal;
+      optional(()=>swipesLocked?app.disableVerticalSwipes?.():app.enableVerticalSwipes?.());
+    }
+  };
+  const go=()=>{
+    const modal=Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]")).at(-1);
+    haptic("soft");
+    if(modal){
+      modal.dispatchEvent(new Event("cancel",{cancelable:true}));
+      return;
+    }
+    const back=new Event("vector-back",{cancelable:true});
+    if(window.dispatchEvent(back))backToPage();
+  };
+  const events=["safeAreaChanged","contentSafeAreaChanged","viewportChanged","fullscreenChanged","fullscreenFailed","activated"];
+  events.forEach(event=>app.onEvent?.(event,sync));
+  if(supported(app,"6.1"))app.BackButton?.onClick(go);
+  window.addEventListener("vector-navigation",nav);
+  window.addEventListener("popstate",nav);
+  window.addEventListener("vector-modal",nav);
+  optional(()=>app.setBackgroundColor?.("#070b0e"));
+  if(supported(app,"6.9"))optional(()=>app.setHeaderColor?.("#070b0e"));
+  if(supported(app,"7.10"))optional(()=>app.setBottomBarColor?.("#070b0e"));
+  app.ready();
+  optional(()=>app.expand?.());
+  if(mobile&&supported(app,"8.0")&&!app.isFullscreen&&option("fullscreen"))optional(()=>app.requestFullscreen?.());
+  sync();nav();
+  return ()=>{
+    events.forEach(event=>app.offEvent?.(event,sync));
+    window.removeEventListener("vector-navigation",nav);
+    window.removeEventListener("popstate",nav);
+    window.removeEventListener("vector-modal",nav);
+    if(supported(app,"6.1"))app.BackButton?.offClick(go);
+    if(swipesLocked)optional(()=>app.enableVerticalSwipes?.());
+  };
+}
+
+export function TelegramBridge() {
+  const path=usePathname();
+  const router=useRouter();
+  const routes=useRef(new Set<string>());
+  useEffect(()=>{
+    routes.current.add(path);
+    window.dispatchEvent(new Event("vector-navigation"));
+  },[path]);
+  useEffect(()=>{
+    let active=true;
+    let detach:(()=>void)|undefined;
+    const stop=listenToMobile();
+    const back=()=>{if(routes.current.size>1&&history.length>1)router.back();else router.replace("/search")};
+    void loadSDK().then(app=>{
+      if(!active || !app?.initData)return;
+      detach=attach(app,back);
+    });
+    return ()=>{active=false;detach?.();stop()};
+  },[router]);
+  return null;
 }

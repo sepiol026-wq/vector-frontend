@@ -86,6 +86,7 @@ function shouldShowTranslate(text: string, lang: "ru" | "en"): boolean {
 function CommentCard({
   comment,
   owner,
+  platform="heroku",
   moduleName,
   canPost,
   lang,
@@ -98,6 +99,7 @@ function CommentCard({
 }: {
   comment: Comment;
   owner: string;
+  platform?: string;
   moduleName: string;
   canPost: boolean;
   lang: "ru" | "en";
@@ -136,7 +138,7 @@ function CommentCard({
     setBusy(true);
     try {
       const response = await fetch(
-        `/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments/translate`,
+        `/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments/translate?platform=${platform}`,
         { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: comment.id, lang }) }
       );
       if (response.ok) {
@@ -160,7 +162,7 @@ function CommentCard({
 
     setBusy(true);
     try {
-      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments`, {
+      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments?platform=${platform}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ body, parent_id: rootCommentId ?? comment.id })
@@ -189,7 +191,7 @@ function CommentCard({
 
     setBusy(true);
     try {
-      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments/${encodeURIComponent(comment.id)}`, {
+      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments/${encodeURIComponent(comment.id)}?platform=${platform}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ body })
@@ -219,7 +221,7 @@ function CommentCard({
       ?? card?.closest(".comments-card")?.querySelector<HTMLElement>("textarea, .comment-login-button");
     setBusy(true);
     try {
-      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments/${encodeURIComponent(comment.id)}`, {
+      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments/${encodeURIComponent(comment.id)}?platform=${platform}`, {
         method: "DELETE", signal
       });
       if (!response.ok) throw new Error("delete_failed");
@@ -306,7 +308,7 @@ function CommentCard({
       {comment.replies.length ? (
         <div className="comment-replies">
           {comment.replies.map((reply) => (
-            <CommentCard owner={owner}
+            <CommentCard owner={owner} platform={platform}
               canPost={canPost}
               comment={reply}
               key={reply.id}
@@ -326,7 +328,7 @@ function CommentCard({
   );
 }
 
-export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { owner: string; moduleName: string; canPost: boolean; lang?: "ru" | "en" }) {
+export function ModuleComments({ owner, platform="heroku", moduleName, canPost, lang = "ru" }: { owner: string; platform?: string; moduleName: string; canPost: boolean; lang?: "ru" | "en" }) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
   const [loading, setLoading] = useState(true);
@@ -345,7 +347,7 @@ export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { ow
     async function loadComments(background = false) {
       if (!background) setLoading(true);
       try {
-        const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments`, {
+        const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments?platform=${platform}`, {
           cache: "no-cache",
           signal: controller.signal
         });
@@ -368,7 +370,7 @@ export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { ow
     const refresh = () => { if (!document.hidden) void loadComments(true); };
     window.addEventListener("vector-profile-updated", refresh);
     return () => { controller.abort(); window.removeEventListener("vector-profile-updated", refresh); };
-  }, [owner, moduleName, lang]);
+  }, [owner, moduleName, platform, lang]);
 
   async function submitComment() {
     const draft = body.trim();
@@ -379,7 +381,7 @@ export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { ow
     setSubmitting(true);
     setError(null);
     try {
-      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments`, {
+      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/comments?platform=${platform}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ body: draft })
@@ -449,7 +451,7 @@ export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { ow
               </article>
             ))
           : comments.map((comment) => (
-          <CommentCard owner={owner}
+          <CommentCard owner={owner} platform={platform}
             canPost={canPost}
             comment={comment}
             key={comment.id}

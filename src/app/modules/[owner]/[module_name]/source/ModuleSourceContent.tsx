@@ -64,7 +64,7 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
   const lang = await resolveLang(query.lang);
   const platform = query.platform ? "platform=" + encodeURIComponent(query.platform) : "";
 
-  const { targetModule, user, revisions, ratingSummary, securityCheck, securityQuota, officialDeveloper, sourceToken } = await backend<ModuleView>(`/api/web/module-view/${encodeURIComponent(p.owner)}/${encodeURIComponent(p.module_name)}?rev=${encodeURIComponent(query.rev ?? "")}&${platform}`);
+  const { targetModule, user, revisions, ratingSummary, securityCheck, securityQuota, officialDeveloper, sourceToken } = await backend<ModuleView>(`/api/web/module-view/${encodeURIComponent(owner)}/${encodeURIComponent(decodedName)}?rev=${encodeURIComponent(query.rev ?? "")}&${platform}`);
 
   const activeRevisionNo = revisionNumber(query.rev);
   const activeRevision = revisions.find((r) => r.revision_no === activeRevisionNo) ?? null;
@@ -79,7 +79,7 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
   if (activeRevision) diffQuery.set("head", String(activeRevision.revision_no));
   if (query.platform) diffQuery.set("platform",query.platform);
   const initialDiff = diffRevision
-    ? await backend<ComponentProps<typeof ModuleDiff>["initialDiff"]>(`/api/modules/${encodeURIComponent(p.owner)}/${encodeURIComponent(p.module_name)}/diff?${diffQuery}`)
+    ? await backend<ComponentProps<typeof ModuleDiff>["initialDiff"]>(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(decodedName)}/diff?${diffQuery}`)
     : null;
 
   const commands = targetModule.commands;
@@ -90,30 +90,32 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
   const revQuery = "?" + [platform,activeRevision ? `rev=${activeRevision.revision_no}` : ""].filter(Boolean).join("&");
   const rawUrl = `/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(targetModule.name)}/source/${sourceToken}/raw${revQuery}`;
   const downloadUrl = `/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(targetModule.name)}/source/${sourceToken}/download${revQuery}`;
-  const dlCommand = `dlm https://www.0xvector.lol/modules/${encodeURIComponent(owner)}/${encodeURIComponent(targetModule.name)}/source`;
+  const kind=targetModule.platform==="hotaru"?"hotaru":"heroku";
+  const extension=kind==="hotaru"?".hmod":".py";
+  const dlCommand = (kind==="hotaru"?"ld ":"dlm ")+"https://www.0xvector.lol/api/modules/"+encodeURIComponent(owner)+"/"+encodeURIComponent(targetModule.name)+"/source/raw?platform="+kind;
 
   const navUser = user ? { display_name: user.display_name, username: user.username, photo_url: user.photo_url } : null;
 
   return (
     <>
-      <NavBar user={navUser} tabs={[
+      <NavBar backHref="/" user={navUser} tabs={[
         { label: lang === "en" ? "Catalog" : "Каталог", href: "/" },
-        { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
         { label: lang === "en" ? "Collections" : "Коллекции", href: "/?tab=collections" },
+        { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
       ]} lang={lang} />
 
       <div className="module-detail">
         <section className="detail-header">
-          <div className="detail-cover">{targetModule.banner && <img className="ambient-banner" alt="" aria-hidden="true" src={targetModule.banner}/>}<ModuleBanner src={targetModule.banner} alt={targetModule.name} className="module-banner-hero" /></div>
+          <div className="detail-cover"><ModuleBanner src={targetModule.banner} alt={targetModule.name} context={targetModule.description} priority className="module-banner-hero" /></div>
           <div className="detail-summary">
-            <div className="detail-heading"><h1>{targetModule.name}</h1><span>v{targetModule.version}</span></div>
+            <div className="detail-heading"><h1>{targetModule.name}</h1><span>{kind==="hotaru"?"Hotaru":"Heroku"} · v{targetModule.version}</span></div>
             <div className="detail-byline">
               <Link href={`/developers/${encodeURIComponent(targetModule.source_owner || owner)}`}>{targetModule.developer}{officialDeveloper && <OfficialBadge size={15} />}</Link>
               <span>·</span><time>{formatDate(displayedUpdatedAt,lang)}</time>
             </div>
             <TranslatableText text={targetModule.description || (lang === "en" ? "Description is not added yet." : "Описание пока не добавлено.")} lang={lang} className="description" />
-            <div className="detail-actions" id="module-install"><InstallButton owner={owner} moduleName={targetModule.name} dlCommand={dlCommand} lang={lang} /><AddToCollectionButton moduleName={targetModule.name} owner={owner} lang={lang} /></div>
-            <div className="detail-feedback"><ModuleRatingPanel moduleName={targetModule.name} owner={owner} initial={ratingSummary} lang={lang} /><a href={downloadUrl} download><svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>{lang==="ru"?"Скачать .py":"Download .py"}</a></div>
+            <div className="detail-actions" id="module-install"><InstallButton owner={owner} moduleName={targetModule.name} platform={kind} dlCommand={dlCommand} lang={lang} /><AddToCollectionButton moduleName={targetModule.name} platform={kind} owner={owner} lang={lang} /></div>
+            <div className="detail-feedback"><ModuleRatingPanel moduleName={targetModule.name} platform={kind} owner={owner} initial={ratingSummary} lang={lang} /><a href={downloadUrl} download data-filename={targetModule.name+extension}><svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>{lang==="ru"?"Скачать ":"Download "}{extension}</a></div>
           </div>
         </section>
         <ModuleSections lang={lang} initial={diffRevision ? 2 : activeRevision ? 1 : 0}>
@@ -134,11 +136,11 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
                 {targetModule.tags && <div><dt>{lang==="ru"?"Теги":"Tags"}</dt><dd>{parseTags(targetModule.tags).map((t,i)=><TagLink key={t} tag={t} index={i}/>)}</dd></div>}
               </dl>
             </aside>
-            <div className="detail-scan"><ModuleSecurityPanel owner={owner} moduleName={targetModule.name} initialCheck={securityCheck} initialQuota={securityQuota} canCheck={Boolean(user)} lang={lang} /></div>
+            <div className="detail-scan"><ModuleSecurityPanel owner={owner} moduleName={targetModule.name} platform={kind} initialCheck={securityCheck} initialQuota={securityQuota} canCheck={Boolean(user)} lang={lang} /></div>
           </div>
           <div className="code-card"><div className="code-toolbar">
           <div className="code-title">{lang === "en" ? "Source code" : "Исходный код"} · {codeSize} {lang === "en" ? "B" : "Б"}</div>
-          <div className="code-actions"><a href={rawUrl} rel="nofollow" target="_blank">{lang==="ru"?"Открыть":"Raw"}</a><a href={downloadUrl} rel="nofollow">{lang === "en" ? "Download" : "Скачать"}</a></div>
+          <div className="code-actions"><a href={rawUrl} rel="nofollow" target="_blank">{lang==="ru"?"Открыть":"Raw"}</a><a href={downloadUrl} download data-filename={targetModule.name+extension} rel="nofollow">{lang === "en" ? "Download" : "Скачать"}</a></div>
         </div>
         <CodeBlock code={displayedCode} language="python" label={`${lang === "en" ? "Module source code" : "Исходный код модуля"} ${targetModule.name}`} /></div>
           <section className="detail-history"><h2>{lang==="ru"?"История версий":"Version history"}</h2><ModuleDiff
@@ -151,7 +153,7 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
           viewedRevision={activeRevision?.revision_no ?? null}
           initialDiff={initialDiff}
         /></section>
-          <div><ModuleComments owner={owner} moduleName={targetModule.name} canPost={Boolean(user)} lang={lang} /></div>
+          <div><ModuleComments owner={owner} moduleName={targetModule.name} platform={kind} canPost={Boolean(user)} lang={lang} /></div>
         </ModuleSections>
       </div>
     </>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ModuleBanner } from "@/components/ModuleBanner";
+import { CatalogCard } from "@/components/CatalogCard";
 import { UserAvatar } from "@/components/UserAvatar";
 import { TagLink } from "@/components/TagLink";
 import { OfficialBadge, OFFICIAL_BADGE_CSS } from "@/components/OfficialBadge";
@@ -11,6 +11,7 @@ import { parseTags } from "@/lib/tags";
 import { createRipple } from "@/lib/ripple";
 
 type DevModule = {
+  platform:"hotaru"|"heroku";
   id: string;
   name: string;
   class_name: string;
@@ -24,6 +25,7 @@ type DevModule = {
 };
 
 type DevComment = {
+  platform:string;
   id: string;
   body: string;
   created_at: string;
@@ -136,41 +138,8 @@ export function DeveloperPageClient(props: Props) {
 
         <section className="dp-section">
           <h2 className="dp-section-title">{t.modules} <span>{modules.length}</span></h2>
-          <div className="dp-module-grid">
-            {visibleModules.map((module) => {
-              const tags = parseTags(module.tags);
-              return (
-                <article key={module.id} className="dp-module-card" onMouseDown={(e) => { if (!(e.target as HTMLElement).closest("a.tag-pill")) createRipple(e); }}>
-                  <Link
-                    className="dp-module-main"
-                    href={`/modules/${encodeURIComponent(owner)}/${encodeURIComponent(module.name)}/source`}
-
-                  >
-                    <ModuleBanner src={module.banner} className="module-banner-card" />
-                    <span className="dp-module-head">
-                      <strong>{module.name}</strong>
-                      <em>v{module.version}</em>
-                    </span>
-                    <span className="dp-module-class">{module.class_name}</span>
-                    <p className="dp-module-desc">{module.description}</p>
-                    <span className="dp-module-meta">
-                      <b>{module.developer}{official ? <OfficialBadge size={14} title={t.officialDeveloper} /> : null}</b>
-                      <span className="dp-module-stats">
-                        <span className="dp-vote dp-vote-like"><LikeIcon width={14} height={14} />{module.likes_count}</span>
-                        <span className="dp-vote dp-vote-dislike"><DislikeIcon width={14} height={14} />{module.dislikes_count}</span>
-                      </span>
-                    </span>
-                  </Link>
-                    {tags.length ? (
-                      <span className="dp-module-tags">
-                        {tags.map((tag, i) => (
-                          <TagLink key={tag} tag={tag} index={i} onClick={(e) => e.stopPropagation()} />
-                        ))}
-                      </span>
-                    ) : null}
-                </article>
-              );
-            })}
+          <div className="tiles">
+            {visibleModules.map(m=><CatalogCard key={m.id} lang={props.lang} item={{...m,source_owner:owner,tags:parseTags(m.tags),likes:m.likes_count,dislikes:m.dislikes_count,is_official_developer:official}}/>)}
           </div>
           {modules.length > modulesstart ? (
             <div className="dp-expand-wrap">
@@ -203,7 +172,7 @@ export function DeveloperPageClient(props: Props) {
                     </div>
                   </div>
                   <p className="dp-comment-body">{comment.body}</p>
-                  <Link className="dp-comment-module" href={`/modules/${encodeURIComponent(owner)}/${encodeURIComponent(comment.module_name)}/source`}>
+                  <Link className="dp-comment-module" href={`/modules/${encodeURIComponent(owner)}/${encodeURIComponent(comment.module_name)}/source?platform=${comment.platform}`}>
                     {comment.module_name} · <code>{comment.module_class_name}</code>
                   </Link>
                 </article>

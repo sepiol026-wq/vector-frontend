@@ -68,6 +68,7 @@ export function ModalPresence({ open, onClose, busy = false, label, labelledBy, 
     }
     stack.push(dialog);
     dialog.showModal();
+    window.dispatchEvent(new Event("vector-modal"));
     const restoreFocus = () => {
       if (stack.at(-1) !== dialog || dialog.contains(document.activeElement)) return;
       const target = Array.from(dialog.querySelectorAll<HTMLElement>('input:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex="0"]')).find(element => element.getClientRects().length > 0 && !element.closest('[inert]'));
@@ -82,6 +83,7 @@ export function ModalPresence({ open, onClose, busy = false, label, labelledBy, 
       const wasTop = stack.at(-1) === dialog;
       stack.splice(stack.indexOf(dialog), 1);
       dialog.close();
+      window.dispatchEvent(new Event("vector-modal"));
       if (--locks === 0) {
         document.body.style.overflow = previousOverflow;
         document.body.style.paddingRight = previousPadding;

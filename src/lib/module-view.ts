@@ -12,6 +12,7 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | { [key:
 
 export type ModuleView = {
   targetModule: {
+    platform: string;
     name: string;
     class_name: string;
     description: string;

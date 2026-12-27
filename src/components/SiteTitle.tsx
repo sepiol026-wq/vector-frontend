@@ -47,7 +47,7 @@ function language(): Lang {
 function pageLabel(path: string, tab: HomeTab | null): string {
   const lang = language();
   const copy = labels[lang];
-  if (path === "/") return homeLabels[lang][tab ?? "search"];
+  if (path === "/" || path === "/search") return document.querySelector(".welcome") ? copy.login : homeLabels[lang][tab ?? "search"] ?? copy.home;
   if (path === "/login") return copy.login;
   if (path === "/banned") return copy.banned;
   if (path.startsWith("/modules/")) return copy.module;

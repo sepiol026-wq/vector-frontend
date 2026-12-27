@@ -10,9 +10,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@phosphor-icons/react": "^2.1.10",
     "@samasante/liquid-glass": "^0.1.1",
     "@types/sortablejs": "^1.15.9",
+    "motion": "^15.0.3",
     "next": "^16.5.3",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-syntax-highlighter": "^16.1.1",

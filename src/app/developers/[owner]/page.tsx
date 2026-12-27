@@ -23,8 +23,8 @@ export default async function Page({ params }: { params: Promise<{ owner: string
   ]);
   return <><NavBar backHref="/" user={me.user} lang={lang} tabs={[
     { label: lang === "en" ? "Catalog" : "Каталог", href: "/" },
-    { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
-    { label: lang === "en" ? "Collections" : "Коллекции", href: "/?tab=collections" }
+    { label: lang === "en" ? "Collections" : "Коллекции", href: "/?tab=collections" },
+    { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" }
   ]} /><DeveloperPageClient owner={owner} developer={data.developer} profile={data.profile ?? undefined} official={data.official}
     githubVerified={data.github_verified} initial={data.developer.trim().slice(0, 2).toUpperCase()}
     likes={data.likes} dislikes={data.dislikes} comments={data.comments} lang={lang}

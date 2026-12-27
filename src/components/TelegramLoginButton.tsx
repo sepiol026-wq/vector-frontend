@@ -1,122 +1,113 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { SkeletonBar } from "@/components/Skeleton";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { ArrowClockwiseIcon, CheckCircleIcon, QrCodeIcon, TelegramLogoIcon, XIcon } from "@phosphor-icons/react";
+import { ModalPresence } from "./ModalPresence";
+import { safeReturnUrl } from "@/lib/return-url";
+import type { Lang } from "@/lib/lang";
 
-type BotChallenge = {
-  id: string;
-  code: string;
-  expires_at: string;
-};
+const QR = dynamic(()=>import("qrcode.react").then(mod=>mod.QRCodeSVG),{ssr:false});
 
-export function TelegramLoginButton({ compact = false, lang = "ru", returnUrl }: { compact?: boolean; lang?: "ru" | "en"; returnUrl?: string }) {
-  const [loading, setLoading] = useState(true);
-  const [botUsername, setBotUsername] = useState<string>("");
-  const [challenge, setChallenge] = useState<BotChallenge | null>(null);
-  const [error, setError] = useState<string | null>(null);
+type Challenge = { id: string; code: string; expires_at: string };
+type Login = {challenge: Challenge; link:string; oidc:boolean};
 
-  const destination = returnUrl ?? (typeof window !== "undefined"
-    ? window.location.pathname + window.location.search
-    : "/");
-  const encodedReturnUrl = encodeURIComponent(destination);
-
-  const botLink = useMemo(() => {
-    if (!botUsername || !challenge?.code) return "";
-    return `https://t.me/${botUsername}?start=login_${challenge.code}`;
-  }, [botUsername, challenge?.code]);
-
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    async function pollChallenge(id: string) {
-      if (cancelled) return;
-      const res = await fetch(`/api/auth/telegram/bot?id=${encodeURIComponent(id)}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as { status?: string; return_url?: string };
-      if (data.status === "approved") {
-        window.location.href = data.return_url || "/";
-        return;
-      }
-      if (data.status === "expired" || data.status === "consumed") return;
-      timer = setTimeout(() => void pollChallenge(id), 2500);
-    }
-
-    async function init() {
-      setLoading(true);
-      try {
-        const [botRes, chalRes] = await Promise.all([
-          fetch("/api/tg-bot", { cache: "no-store" }),
-          fetch(`/api/auth/telegram/bot?return_url=${encodedReturnUrl}`, { method: "POST", cache: "no-store" })
+export function TelegramLoginButton({compact=false,lang="ru",returnUrl}: {compact?:boolean;lang?:Lang;returnUrl?:string}) {
+  const en=lang==="en";
+  const router=useRouter();
+  const [login,setLogin]=useState<Login>();
+  const [qr,setQR]=useState(false);
+  const [watch,setWatch]=useState(false);
+  const [attempt,setAttempt]=useState(0);
+  const [error,setError]=useState<"expired"|"network"|null>(null);
+  const target=safeReturnUrl(returnUrl??(typeof window==="undefined"?"/":location.pathname+location.search));
+  const destination=encodeURIComponent(target);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const signal=controller.signal;
+    let timer:number|undefined;
+    setError(null);
+    setLogin(undefined);
+    setWatch(false);
+    setQR(false);
+    async function start(){
+      try{
+        const [profile,res]=await Promise.all([
+          fetch("/api/tg-bot?login=1",{signal}),
+          fetch("/api/auth/telegram/bot?return_url="+destination,{method:"POST",cache:"no-store",signal}),
         ]);
-        const botData = (await botRes.json()) as { username?: string };
-        const chalData = (await chalRes.json()) as { challenge?: BotChallenge };
-
-        if (cancelled) return;
-
-        if (chalData.challenge) {
-          setChallenge(chalData.challenge);
-          void pollChallenge(chalData.challenge.id);
-        }
-
-        setBotUsername(botData.username ?? "");
-      } catch (err) {
-        if (!cancelled) setError(String(err));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+        if(!profile.ok||!res.ok)throw new Error();
+        const {username,oidc_profile_supported}=await profile.json();
+        const {challenge}=await res.json() as {challenge:Challenge};
+        if(!challenge?.code||!username||!/^[a-z0-9_]+$/i.test(username))throw new Error();
+        if(signal.aborted)return;
+        setLogin({challenge,link:"https://t.me/"+username+"?start=login_"+encodeURIComponent(challenge.code),oidc:oidc_profile_supported===true});
+        timer=window.setTimeout(()=>{setError("expired");setQR(false);setWatch(false)},Math.max(0,Date.parse(challenge.expires_at)-Date.now()));
+      }catch{if(!signal.aborted)setError("network")}
     }
+    void start();
+    return()=>{controller.abort();window.clearTimeout(timer)};
+  },[destination,attempt]);
 
-    void init();
-
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
+  useEffect(()=>{
+    if(!login||!watch||error)return;
+    const controller=new AbortController();
+    let timeout:number|undefined;
+    let busy=false;
+    const poll=async()=>{
+      if(controller.signal.aborted||busy||document.hidden)return;
+      busy=true;
+      window.clearTimeout(timeout);
+      let delay=1900;
+      try{
+        const response=await fetch("/api/auth/telegram/bot?id="+encodeURIComponent(login.challenge.id),
+          {signal:controller.signal,cache:"no-store"});
+        if(!response.ok)throw new Error();
+        const data=await response.json();
+        if(controller.signal.aborted)return;
+        if(data.status==="approved"){
+          const next=safeReturnUrl(data.return_url,target);
+          if(next!==location.pathname+location.search)router.replace(next);
+          router.refresh();
+          return;
+        }
+        if(data.status==="expired"||data.status==="consumed"){setError("expired");setQR(false);return}
+      }catch{delay=4500}finally{busy=false}
+      if(!controller.signal.aborted)timeout=window.setTimeout(poll,delay);
     };
-  }, [encodedReturnUrl]);
+    void poll();
+    document.addEventListener("visibilitychange",poll);
+    window.addEventListener("focus",poll);
+    return()=>{controller.abort();window.clearTimeout(timeout);document.removeEventListener("visibilitychange",poll);window.removeEventListener("focus",poll)};
+  },[login,watch,error,router,target]);
 
-  if (loading) {
-    return <span className="tg-login-loading"><SkeletonBar width={170} height={18} radius={999} /></span>;
-  }
+  if(error)return <div className="sign-in">
+    <button className="v-action primary" onClick={()=>setAttempt(a=>a+1)}><ArrowClockwiseIcon size={21}/>{en?"Try again":"Попробовать снова"}</button>
+    <p role="alert" className="v-feedback">{error==="expired"?(en?"Sign-in link expired.":"Время входа истекло."):(en?"Could not connect to Telegram.":"Не удалось подключиться к Telegram.")}</p>
+  </div>;
 
-  return (
-    <div className="tg-login-wrap">
-      <a
-        className="tg-login-btn"
-        href={`/api/auth/telegram?return_url=${encodedReturnUrl}`}
-      >
-        <span className="tg-login-btn-svg" aria-hidden="true">
-          <svg viewBox="0 0 24 24" role="presentation" focusable="false">
-            <path d="M22 3.8 18.8 19c-.24 1.08-.87 1.35-1.76.84l-4.88-3.6-2.36 2.28c-.26.26-.48.48-.98.48l.35-4.98 9.06-8.18c.4-.35-.08-.55-.6-.2L6.44 12.66 1.6 11.15c-1.05-.33-1.07-1.05.22-1.55L20.7 2.33c.88-.33 1.65.2 1.3 1.47Z" />
-          </svg>
-        </span>
-        <span>{lang === "en" ? "Sign in with Telegram" : "Войти через Telegram"}</span>
-      </a>
-
-      {botLink ? (
-        <a className="tg-login-fallback" href={botLink} target="_blank" rel="noreferrer">
-          <span className="tg-login-fallback-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" role="presentation" focusable="false">
-              <path d="M22 3.8 18.8 19c-.24 1.08-.87 1.35-1.76.84l-4.88-3.6-2.36 2.28c-.26.26-.48.48-.98.48l.35-4.98 9.06-8.18c.4-.35-.08-.55-.6-.2L6.44 12.66 1.6 11.15c-1.05-.33-1.07-1.05.22-1.55L20.7 2.33c.88-.33 1.65.2 1.3 1.47Z" />
-            </svg>
-          </span>
-          <span>{lang === "en" ? "Sign in via bot" : "Войти через бота"}</span>
-        </a>
-      ) : null}
-
-      {error ? <p className="tg-login-error">{error}</p> : null}
-
-      <style jsx>{`
-        .tg-login-fallback{margin-top:12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #5eaee3;background:linear-gradient(180deg,#61b9ef 0%,#4ea6de 100%);color:#fff;text-decoration:none;font-weight:700;font-size:16px;line-height:1;letter-spacing:.01em;box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 -1px 0 rgba(0,0,0,.18) inset;}
-        .tg-login-fallback:hover{background:linear-gradient(180deg,#71c2f3 0%,#57afe5 100%);}
-        .tg-login-fallback-icon{display:inline-grid;place-items:center;width:24px;height:24px;flex:none;}
-        .tg-login-fallback-icon svg{width:22px;height:22px;fill:#fff;opacity:.95;filter:drop-shadow(0 1px 0 rgba(0,0,0,.15));}
-        .tg-login-btn{margin-bottom:8px;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 22px;border-radius:999px;border:1px solid #5eaee3;background:linear-gradient(180deg,#61b9ef 0%,#4ea6de 100%);color:#fff;font-weight:700;font-size:16px;line-height:1;letter-spacing:.01em;cursor:pointer;text-decoration:none;box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 -1px 0 rgba(0,0,0,.18) inset,0 2px 8px rgba(0,0,0,.3);transition:transform .12s,box-shadow .12s;}
-        .tg-login-btn:hover{transform:translateY(-1px);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 -1px 0 rgba(0,0,0,.18) inset,0 4px 14px rgba(0,0,0,.35);background:linear-gradient(180deg,#71c2f3 0%,#57afe5 100%);}
-        .tg-login-btn:active{transform:translateY(0);}
-        .tg-login-btn-svg{display:inline-grid;place-items:center;width:24px;height:24px;flex:none;}
-        .tg-login-btn-svg svg{width:22px;height:22px;fill:#fff;opacity:.95;filter:drop-shadow(0 1px 0 rgba(0,0,0,.15));}
-      `}</style>
+  const button=<><TelegramLogoIcon size={24} weight="fill"/>{en?"Sign in with Telegram":"Войти через Telegram"}</>;
+  return <div className={"sign-in"+(compact?" compact":"")}>
+    <div className="signin-row">
+      {login?<a className="v-action primary" href={login.oidc?"/api/auth/telegram?return_url="+destination:login.link}
+         onClick={()=>{if(!login.oidc)setWatch(true)}} target={login.oidc?undefined:"_blank"} rel="noreferrer">{button}</a>
+        :<button className="v-action primary" disabled aria-busy>{button}</button>}
+      {!compact&&<button className="v-icon v-glass qr-trigger" type="button" title={en?"Sign in by QR code":"Войти по QR-коду"}
+        aria-label={en?"Sign in by QR code":"Войти по QR-коду"} onClick={()=>{setQR(true);setWatch(true)}} disabled={!login}>
+        <QrCodeIcon size={26} weight="bold"/>
+      </button>}
     </div>
-  );
+    {login?.oidc&&<a href={login.link} onClick={()=>setWatch(true)} target="_blank" rel="noreferrer" className="v-text-link">{en?"Use bot instead":"Войти через бота"}</a>}
+    {watch && <p role="status" className="v-feedback"><CheckCircleIcon size={18}/>{en?"Confirm in Telegram and return here.":"Подтверди вход в Telegram и вернись сюда."}</p>}
+    <ModalPresence open={qr} onClose={()=>setQR(false)} label={en?"Sign in by QR code":"Вход по QR-коду"}>
+      <div className="qr-card">
+        <button className="modal-close" aria-label={en?"Close":"Закрыть"} onClick={()=>setQR(false)}><XIcon size={20}/></button>
+        <h2>{en?"Scan to sign in":"Вход по QR-коду"}</h2>
+        <p>{en?"Point your phone camera at the code and confirm in the Vector bot.":"Наведи камеру телефона на код и подтверди вход в боте Vector."}</p>
+        <div className="qr-frame">{login && <QR value={login.link} size={214} marginSize={4} level="M" />}</div>
+        <p>{en?"This code signs you in. Keep it private.":"Код открывает доступ к аккаунту. Не пересылай его."}</p>
+      </div>
+    </ModalPresence>
+  </div>;
 }

@@ -1,9 +1,5 @@
-.liquid{position:absolute;left:0;pointer-events:none;border-radius:32px;transition:width .3s cubic-bezier(.2,.8,.2,1);overflow:clip}
-body .gb-nav .gb-tab{position:relative}
-body .gb-nav .gb-tab.active{background:transparent;color:#fff}
-body .section-tabs:after{display:none}
-body .section-tabs{gap:clamp(2px,1vw,16px)}
-body .section-tabs button{padding-inline:clamp(6px,1.6vw,24px)}
-@media(min-width:800px){html body .gb-nav:not([hidden]){position:relative}}
-@media(max-width:799px){html[data-theme] body .gb-nav:not([hidden]){background:rgb(18 18 20/.62);backdrop-filter:blur(15px) saturate(150%)}}
+.liquid{position:absolute;z-index:0;left:0;pointer-events:none;border-radius:32px;transition:width .34s cubic-bezier(.2,.8,.2,1);overflow:clip;
+  background:linear-gradient(155deg,rgba(255,255,255,.21),rgba(211,240,255,.08));
+  box-shadow:inset 0 1px 2px rgb(255 255 255 / .26),inset 0 -1px 2px rgb(255 255 255 / .13),0 3px 12px rgb(0 0 0/.12)}
+.liquid[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.liquid{transition:none!important;transform:translateX(var(--still))!important}}

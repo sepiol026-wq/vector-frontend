@@ -7,7 +7,7 @@ import { SkeletonBar } from "@/components/Skeleton";
 import { toast } from "sonner";
 
 type Props = {
-  modules: { developer: string; name: string }[];
+  modules: { developer: string; platform?:string; name: string }[];
   lang: string;
 };
 
@@ -35,14 +35,14 @@ export function InstallAllButton({ modules, lang }: Props) {
     setResults(prev => prev.map(r => r.name === name ? { ...r, status } : r));
   }
 
-  async function installOne(m: { developer: string; name: string }): Promise<"ok" | "error" | "skipped"> {
+  async function installOne(m: { developer: string; platform?:string; name: string }): Promise<"ok" | "error" | "skipped"> {
     if (abortRef.current) return "skipped";
     mark(m.name, "pending");
     try {
       const r = await fetch("/api/tg-bot/install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ owner: m.developer, module_name: m.name }),
+        body: JSON.stringify({ owner: m.developer, module_name: m.name,platform:m.platform }),
       });
       if (!r.ok) {
         const errData = await r.json().catch(() => ({}));

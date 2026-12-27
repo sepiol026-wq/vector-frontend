@@ -9,11 +9,12 @@ import { toast } from "sonner";
 type Props = {
   owner: string;
   moduleName: string;
+  platform?: string;
   dlCommand: string;
   lang?: "ru" | "en";
 };
 
-export function InstallButton({ owner, moduleName, dlCommand, lang = "ru" }: Props) {
+export function InstallButton({ owner, moduleName, platform="heroku", dlCommand, lang = "ru" }: Props) {
   const [state, setState] = useState<"idle" | "loading" | "ok" | "error" | "nouserbot">("idle");
   const [showModal, setShowModal] = useState(false);
   const [modalReason, setModalReason] = useState<"timeout" | "blocked">("timeout");
@@ -35,7 +36,7 @@ export function InstallButton({ owner, moduleName, dlCommand, lang = "ru" }: Pro
       const r = await fetch("/api/tg-bot/install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ owner, module_name: moduleName }),
+        body: JSON.stringify({ owner, module_name: moduleName,platform }),
       });
       if (!r.ok) {
         const errData = await r.json().catch(() => ({}));
@@ -129,7 +130,7 @@ export function InstallButton({ owner, moduleName, dlCommand, lang = "ru" }: Pro
             </p>
             <div className="vector-command-row">
               <code>
-                dlm https://www.0xvector.lol/modules/sepiol026-wq/Vector/source
+                {dlCommand}
               </code>
               <button onMouseDown={(e) => createRipple(e)} onClick={copyDl} style={{ color: copied ? "#4ade80" : undefined }}>
                 {copied ? (lang === "en" ? "Copied!" : "Скопировано!") : (lang === "en" ? "Copy" : "Копировать")}

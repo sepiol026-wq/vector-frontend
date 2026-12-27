@@ -289,6 +289,7 @@ function SecurityDetailsView({ details, lang, t }: { details: unknown; lang: "ru
 
 export function ModuleSecurityPanel({
   owner,
+  platform="heroku",
   moduleName,
   initialCheck,
   initialQuota,
@@ -296,6 +297,7 @@ export function ModuleSecurityPanel({
   lang = "ru",
 }: {
   owner: string;
+  platform?: string;
   moduleName: string;
   initialCheck: SecurityCheck | null;
   initialQuota: SecurityQuota | null;
@@ -372,7 +374,7 @@ export function ModuleSecurityPanel({
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/security-check`, {
+      const response = await fetch(`/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(moduleName)}/security-check?platform=${platform}`, {
         method: "POST",
         cache: "no-cache"
       });

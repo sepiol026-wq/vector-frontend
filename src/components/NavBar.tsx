@@ -1,123 +1,126 @@
 "use client";
 
-import { Liquid } from "./Liquid";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { createRipple } from "@/lib/ripple";
-import { UserAvatar } from "@/components/UserAvatar";
+import { usePathname, useRouter } from "next/navigation";
+import { ArrowLeftIcon, ChartBarIcon, FolderSimpleIcon, SquaresFourIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { UserAvatar } from "./UserAvatar";
+import { SceneCycle } from "./Scenes";
+import { Liquid } from "./Liquid";
+import { Optic } from "./Optic";
+import type { Lang } from "@/lib/lang";
 
-type WebUser = {
-  display_name: string;
-  username: string | null;
-  photo_url: string | null;
-};
-
-type Tab = {
-  label: string;
-  href?: string;
-  active?: boolean;
-  onClick?: () => void;
-};
-
+type Identity = { display_name: string; username: string | null; photo_url: string | null };
+type Tab = { label: string; href?: string; active?: boolean; onClick?: () => void };
 type Props = {
-  user?: WebUser | null;
+  user?: Identity | null;
   tabs: Tab[];
   backHref?: string;
-  lang: "ru" | "en";
+  lang: Lang;
   onUserClick?: () => void;
+  profile?: boolean;
+  onExplore?:()=>void;
 };
 
-export function NavBar({ user: serverUser, tabs, backHref, lang, onUserClick }: Props) {
+export function Wordmark({onExplore}:{onExplore?:()=>void}) {
+  return <Link className="v-wordmark" href="/" prefetch={false}
+    onClick={event=>{if(onExplore && !event.ctrlKey && !event.metaKey && !event.shiftKey){event.preventDefault();onExplore()}}}>
+    <svg width="32" height="30" viewBox="0 0 28 26" fill="currentColor" aria-hidden="true">
+      <path d="M0 2h6l8 15L22 2h6L15 25h-2zM10 2h8l-4 8z"/>
+    </svg>
+    Vector
+  </Link>;
+}
+
+export function Language({lang}:{lang:Lang}) {
+  const [current, setCurrent] = useState(lang);
   const router = useRouter();
-  const [user, setUser] = useState(serverUser);
-  useEffect(() => { setUser(serverUser); }, [serverUser]);
-  useEffect(() => {
-    if (!serverUser) return;
-    const controller = new AbortController();
-    let last = 0;
-    const refresh = async () => {
-      if (document.hidden || Date.now() - last < 60_000) return;
-      last = Date.now();
-      try {
-        const response = await fetch("/api/me", { cache: "no-store", signal: controller.signal });
-        if (!response.ok) return;
-        const data = await response.json();
-        if (controller.signal.aborted || !data.user) return;
-        setUser(data.user);
-        window.dispatchEvent(new CustomEvent("vector-profile-updated", { detail: data }));
-      } catch {}
-    };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { controller.abort(); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
-  }, [!!serverUser]);
-  const [currentLang, setCurrentLang] = useState(lang);
-
-  useEffect(() => {
-    router.prefetch("/");
-    router.prefetch("/dev");
-    router.prefetch("/collections");
-  }, [router]);
-
-  const switchLang = useCallback((next: "ru" | "en") => {
-    if (next === currentLang) return;
-    setCurrentLang(next);
-    document.cookie = `vector_lang=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    window.dispatchEvent(new CustomEvent("vector-lang-change", { detail: next }));
-
-    const path = window.location.pathname;
-    if (path.startsWith("/modules/") || path.startsWith("/developers/") || path === "/login" || path.startsWith("/collections/") || path === "/banned") {
-      router.refresh();
+  const path = usePathname();
+  useEffect(()=>setCurrent(lang),[lang]);
+  function change(next:Lang) {
+    if(current===next)return;
+    document.cookie="vector_lang="+next+"; Path=/; Max-Age=31536000; SameSite=Lax";
+    document.documentElement.lang=next;
+    const url=new URL(location.href);
+    if(url.searchParams.has("lang")){
+      url.searchParams.set("lang",next);
+      history.replaceState(null,"",url);
     }
-  }, [currentLang, router]);
+    setCurrent(next);
+    window.dispatchEvent(new CustomEvent("vector-lang-change",{detail:next}));
+    if(!["/","/search","/login"].includes(path))router.refresh();
+  }
+  return <div role="group" aria-label={current==="ru"?"Язык":"Language"} className="v-language v-glass">
+    {(["ru","en"] as const).map(item=><button type="button" key={item} lang={item} aria-label={item==="ru"?"Русский":"English"}
+      aria-pressed={current===item} onClick={()=>change(item)}>{item.toUpperCase()}</button>)}
+  </div>;
+}
 
-  return (
-    <>
-      <header className="glass-bar">
-        <div className="gb-left">
-          {backHref ? (
-            <Link href={backHref} prefetch className="gb-back" aria-label={lang === "en" ? "Back" : "Назад"}>
-              ←
-            </Link>
-          ) : null}
-          <Link href={`/`} className="gb-brand">
-            <svg width="27" height="25" viewBox="0 0 28 26" fill="currentColor" aria-hidden="true"><path d="M0 2h6l8 15L22 2h6L15 25h-2zM10 2h8l-4 8z"/></svg>
-            <span className="gb-label">Vector</span>
-          </Link>
-        </div>
-
-        <nav className="gb-nav" hidden={!tabs.length} aria-label={lang === "en" ? "Navigation" : "Навигация"}>
-          <Liquid index={tabs.findIndex(t=>t.active)} />
-
-          {tabs.map((t, i) => {
-            const shape = /каталог|catalog/i.test(t.label) ? "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" : /стат|stats/i.test(t.label) ? "M5 19v-5M12 19V5M19 19V9" : "M5 6h14M8 3h8M3 10h18v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
-            const item = <><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={shape}/></svg>{t.label}</>;
-            const cls = `gb-tab${t.active ? " active" : ""}`;
-            if (t.onClick) {
-              return <button key={i} className={cls} aria-current={t.active ? "page" : undefined} onMouseDown={(e) => createRipple(e)} onClick={t.onClick}>{item}</button>;
-            }
-            if (t.href) {
-              return <Link key={i} className={cls} aria-current={t.active ? "page" : undefined} href={t.href} prefetch>{item}</Link>;
-            }
-            return <span key={i} className={cls} aria-current={t.active ? "page" : undefined}>{item}</span>;
-          })}
-        </nav>
-
-        <div className="gb-right">
-          <div className="gb-lang">
-            <button className={`gb-lang-btn${currentLang === "ru" ? " active" : ""}`} onMouseDown={(e) => createRipple(e, currentLang === "ru" ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.10)")} onClick={() => switchLang("ru")}>RU</button>
-            <button className={`gb-lang-btn${currentLang === "en" ? " active" : ""}`} onMouseDown={(e) => createRipple(e, currentLang === "en" ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.10)")} onClick={() => switchLang("en")}>EN</button>
-          </div>
-          {user ? (
-            <button className="gb-user" onMouseDown={(e) => createRipple(e)} onClick={() => onUserClick ? onUserClick() : router.push(`/?tab=profile`)}>
-              <UserAvatar size={36} user={user} className="gb-avatar" />
-              <span className="gb-username">@{user.username ?? user.display_name}</span>
-            </button>
-          ) : null}
-        </div>
-      </header>
-
-    </>
-  );
+export function NavBar({user:initialUser, tabs, backHref, lang, onUserClick, profile, onExplore}:Props) {
+  const router=useRouter();
+  const path=usePathname();
+  const [user,setUser]=useState(initialUser);
+  const en=lang==="en";
+  useEffect(()=>setUser(initialUser),[initialUser]);
+  useEffect(()=>{
+    if(!initialUser)return;
+    const ctrl=new AbortController();
+    let last=Date.now();
+    async function refresh(){
+      if(document.hidden||Date.now()-last<60_000)return;
+      last=Date.now();
+      try{
+        const res=await fetch("/api/me",{cache:"no-store",signal:ctrl.signal});
+        if(res.status===418){router.replace("/banned");return}
+        if(res.status===401){router.refresh();return}
+        if(!res.ok)return;
+        const data=await res.json();
+        if(!ctrl.signal.aborted && data.user){
+          setUser(data.user);
+          window.dispatchEvent(new CustomEvent("vector-profile-updated",{detail:data}));
+        }
+      }catch{}
+    }
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{ctrl.abort();window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh)};
+  },[initialUser,router]);
+  const active = tabs.findIndex(tab=>tab.active);
+  const openProfile = onUserClick ?? (()=>router.push("/?tab=profile"));
+  const implicit = path.startsWith("/collections/")?"collections":path.startsWith("/developers/")?"stats":path.startsWith("/modules/")?"search":"";
+  function tabKind(tab:Tab){
+    if(/стат|stats|лидер|автор|author/i.test(tab.label))return "stats";
+    if(/коллек|collection/i.test(tab.label))return "collections";
+    return "search";
+  }
+  const visible = tabs.map(tab=>({...tab,kind:tabKind(tab)}));
+  const selected = active>=0?active:visible.findIndex(tab=>tab.kind===implicit);
+  return <header className="v-header">
+    <div className="v-brand-block">
+      {backHref && <Link className="v-icon v-glass" href={backHref} prefetch={false} aria-label={en?"Back":"Назад"}><ArrowLeftIcon size={20}/></Link>}
+      <Wordmark onExplore={onExplore}/>
+    </div>
+    {visible.length>0&&<nav className="v-dock v-glass" aria-label={en?"Navigation":"Навигация"}>
+      <Optic frost={9}/>
+      <Liquid index={profile?visible.length:selected}/>
+      {visible.map((tab,i)=>{
+        const Icon=tab.kind==="search"?SquaresFourIcon:tab.kind==="stats"?ChartBarIcon:FolderSimpleIcon;
+        const content=<><Icon weight={selected===i?"fill":"regular"} size={21}/><span>{tab.label}</span></>;
+        const common={className:"v-tab","aria-current":selected===i?"page" as const:undefined};
+        return tab.href && !tab.onClick ? <Link key={tab.kind+i} {...common} prefetch={false} href={tab.href}>{content}</Link>
+          :<button key={tab.kind+i} type="button" {...common} onClick={tab.onClick}>{content}</button>;
+      })}
+      {user&&<button type="button" className="v-tab mobile-profile" aria-current={profile?"page":undefined} onClick={openProfile}>
+        <UserCircleIcon size={22} weight={profile?"fill":"regular"}/><span>{en?"Profile":"Профиль"}</span>
+      </button>}
+    </nav>}
+    <div className="v-tools">
+      <SceneCycle lang={lang}/>
+      <Language lang={lang}/>
+      {user ? <button className="v-profile" type="button" title={user.display_name}
+        aria-pressed={!!profile} aria-label={en?"Open profile":"Открыть профиль"} onClick={openProfile}>
+        <UserAvatar size={40} user={user} className="v-avatar"/>
+      </button>:visible.length>0?<Link href="/login" className="v-action ghost">{en?"Sign in":"Войти"}</Link>:null}
+    </div>
+  </header>
 }

@@ -34,12 +34,9 @@ async function CollectionDetailPageAsync({ params }: PageProps) {
 }
 
 const shellcss = `
-  html { background: #050816; }
-  body { margin: 0; min-height: 100vh; background: #050816; color: #f8fbff; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
   *, *::before, *::after { box-sizing: border-box; }
   a { color: inherit; text-decoration: none; }
-  .source-shell { position: relative; width: 100%; min-height: 100vh; padding: 40px clamp(14px, 4vw, 40px); background: radial-gradient(circle at 20% -10%, rgba(255,255,255,.08), transparent 42%), #000; }
-  .source-shell::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 52px 52px; mask-image: radial-gradient(circle at center, black, transparent 70%); pointer-events: none; }
   .hero-card, .glass-card { position: relative; z-index: 1; border: 1px solid #1f1f1f; background: #090909; }
   .hero-card { width: 100%; max-width: 1180px; margin: 0 auto 14px; border-radius: 16px; padding: clamp(16px, 3vw, 26px); }
   .hero-topline { display: inline-flex; align-items: center; gap: 10px; color: #9ca3af; text-transform: uppercase; letter-spacing: .14em; font-size: 11px; font-weight: 700; }

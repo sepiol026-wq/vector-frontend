@@ -23,6 +23,7 @@ type ModuleEntry = {
     class_name: string;
     developer: string;
     source_owner?: string;
+    platform: string;
     description: string;
     banner: string | null;
     version: string;
@@ -105,7 +106,7 @@ export function CollectionDetailContent({
   const [showAddModules, setShowAddModules] = useState(false);
   const [moduleSearch, setModuleSearch] = useState("");
   const [searchResults, setSearchResults] = useState<
-    { name: string; class_name: string; developer: string; version: string; description: string }[]
+    { platform:string;source_owner:string;name: string; class_name: string; developer: string; version: string; description: string }[]
   >([]);
   const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set());
   const [searchingModules, setSearchingModules] = useState(false);
@@ -201,14 +202,14 @@ export function CollectionDetailContent({
       setSearchingModules(true);
       try {
         const r = await fetch(
-          `/api/search?q=${encodeURIComponent(moduleSearch.trim())}&limit=20`,
+          `/api/search?q=${encodeURIComponent(moduleSearch.trim())}&limit=20&scope=all&view=card`,
           { cache: "no-cache", signal: ctrl.signal },
         );
         if (r.ok) {
           const data = (await r.json()) as {
-            results: { name: string; class_name: string; developer: string; version: string; description: string }[];
+            results: { platform:string;source_owner:string;name: string; class_name: string; developer: string; version: string; description: string }[];
           };
-          setSearchResults(data.results.filter((m) => !modules.some((e) => e.module?.name === m.name)));
+          setSearchResults(data.results.filter((m) => !modules.some((e) => e.module?.name === m.name && e.module?.platform===m.platform && e.module?.source_owner===m.source_owner)));
         }
       } catch (e) {
         if ((e as Error)?.name !== "AbortError") toast.error(lang === "en" ? "Search failed" : "Ошибка поиска");
@@ -229,7 +230,7 @@ export function CollectionDetailContent({
         const r = await fetch(`/api/collections/${encodeURIComponent(slug)}/modules`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ module_name: name }),
+          body: name,
           cache: "no-cache",
         });
         if (!r.ok) failed++;
@@ -307,13 +308,13 @@ export function CollectionDetailContent({
     } finally { setDeleting(false); }
   }
 
-  async function handleRemoveModule(moduleName: string) {
+  async function handleRemoveModule(moduleName: string,platform:string,source_owner?:string) {
     setRemovingModule(moduleName);
     try {
       const r = await fetch(`/api/collections/${encodeURIComponent(slug)}/modules`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ module_name: moduleName }),
+        body: JSON.stringify({ module_name: moduleName,platform,source_owner }),
         cache: "no-cache",
       });
       if (r.ok) {
@@ -428,8 +429,8 @@ export function CollectionDetailContent({
         backHref="/?tab=collections"
         tabs={[
           { label: lang === "en" ? "Catalog" : "Каталог", href: "/" },
-          { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
           { label: lang === "en" ? "Collections" : "Коллекции", href: "/?tab=collections" },
+          { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
         ]}
         lang={lang}
       />
@@ -512,7 +513,7 @@ export function CollectionDetailContent({
         <section className="collection-actions">
           <h2>{lang === "en" ? "Modules" : "Модули"} <span style={{ color: "#999", fontSize: 16 }}>{modulesTotal}</span></h2>
           <div>
-          <InstallAllButton modules={modules.filter(m => m.module != null).map(m => ({ developer: m.module!.source_owner || m.module!.developer, name: m.module!.name }))} lang={lang} />
+          <InstallAllButton modules={modules.filter(m => m.module != null).map(m => ({ developer: m.module!.source_owner || m.module!.developer, name: m.module!.name,platform:m.module!.platform }))} lang={lang} />
           <button onClick={handleDownloadAll} onMouseDown={(e) => createRipple(e)} className="btn-dl-collection" disabled={downloading}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ marginRight: 6, verticalAlign: "middle" }}><path d="M8 2v8M4 7l4 4 4-4M2 13h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             {downloading ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : `${lang === "en" ? "Download all" : "Скачать всё"} (${modulesTotal})`}
@@ -548,7 +549,7 @@ export function CollectionDetailContent({
             return (
               <article key={m.id} className="module-card" onMouseDown={(e) => { if (!(e.target as HTMLElement).closest("a,button")) createRipple(e); }}>
                 <Link className="module-card-main" href={m.source_url ?? `/modules/${encodeURIComponent(m.source_owner || "unknown")}/${encodeURIComponent(m.name)}/source`}>
-                  <ModuleBanner src={m.banner} className="module-banner-card" />
+                  <ModuleBanner alt={m.name} context={m.description} src={m.banner} className="module-banner-card" />
                   <span className="module-head"><strong>{m.name}</strong><em>v{m.version}</em></span>
                   <span className="module-class">{m.class_name}</span>
                   <p>{m.description && m.description.length > 145 ? `${m.description.slice(0, 145).trim()}…` : m.description || (lang === "en" ? "Description is not added yet." : "Описание пока не добавлено.")}</p>
@@ -559,7 +560,7 @@ export function CollectionDetailContent({
                   <span className="module-actions">
                     <button type="button" className="module-move-btn" aria-label={`${lang === "en" ? "Move up" : "Выше"}: ${m.name}`} disabled={reordering || index === 0} onClick={() => moveModule(index, -1)}>↑</button>
                     <button type="button" className="module-move-btn" aria-label={`${lang === "en" ? "Move down" : "Ниже"}: ${m.name}`} disabled={reordering || index === modules.length - 1} onClick={() => moveModule(index, 1)}>↓</button>
-                    <button onClick={() => handleRemoveModule(m.name)} onMouseDown={(e) => createRipple(e)} disabled={removingModule === m.name} className="module-remove-btn">
+                    <button onClick={() => handleRemoveModule(m.name,m.platform,m.source_owner)} onMouseDown={(e) => createRipple(e)} disabled={removingModule === m.name} className="module-remove-btn">
                       {removingModule === m.name ? <SkeletonBar width={52} height={10} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : lang === "en" ? "Remove" : "Убрать"}
                     </button>
                   </span>
@@ -598,10 +599,10 @@ export function CollectionDetailContent({
               {moduleSearch.trim() && searchResults.length === 0 && !searchingModules ? (
                 <p className="mass-add-empty">{lang === "en" ? "Nothing found" : "Ничего не найдено"}</p>
               ) : searchResults.map((m) => {
-                const sel = selectedNames.has(m.name);
+                const code=JSON.stringify({module_name:m.name,platform:m.platform,source_owner:m.source_owner}); const sel = selectedNames.has(code);
                 return (
-                  <div key={m.name} role="checkbox" tabIndex={addingModules ? -1 : 0} aria-checked={sel} aria-disabled={addingModules} aria-label={m.name} className={`mass-add-row${sel ? " selected" : ""}`} onKeyDown={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); event.currentTarget.click(); } }} onClick={() => { if (addingModules) return; const next = new Set(selectedNames); sel ? next.delete(m.name) : next.add(m.name); setSelectedNames(next); }} onMouseDown={(e) => createRipple(e)}>
-                    <div className="mass-add-row-info"><strong>{m.name}</strong><small>{m.developer} · {m.class_name} · v{m.version}</small></div>
+                  <div key={code} role="checkbox" tabIndex={addingModules ? -1 : 0} aria-checked={sel} aria-disabled={addingModules} aria-label={m.name} className={`mass-add-row${sel ? " selected" : ""}`} onKeyDown={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); event.currentTarget.click(); } }} onClick={() => { if (addingModules) return; const next = new Set(selectedNames); sel ? next.delete(code) : next.add(code); setSelectedNames(next); }} onMouseDown={(e) => createRipple(e)}>
+                    <div className="mass-add-row-info"><strong>{m.name}</strong><small>{m.developer} · {m.platform} · {m.class_name} · v{m.version}</small></div>
                     <span className={`mass-add-check${sel ? " on" : ""}`}>{sel ? <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7l3.5 3.5L12 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> : <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>}</span>
                   </div>
                 );

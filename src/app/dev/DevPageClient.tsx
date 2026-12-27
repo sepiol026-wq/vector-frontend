@@ -154,8 +154,8 @@ export default function DevPageClient() {
         user={user ? { display_name: user.display_name, username: user.username, photo_url: user.photo_url } : null}
         tabs={[
           { label: lang === "en" ? "Catalog" : "Каталог", href: "/" },
-          { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
           { label: lang === "en" ? "Collections" : "Коллекции", href: "/?tab=collections" },
+          { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
         ]}
         backHref="/"
         lang={lang}
