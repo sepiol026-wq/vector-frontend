@@ -170,6 +170,26 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
   const [mini,setMini]=useState(false);
   const {user,ratings}=profile;
   useEffect(()=>setMini(isMiniApp()),[]);
+  useEffect(()=>{
+    let active=true;
+    let pending=false;
+    const refresh=()=>{
+      if(pending||document.visibilityState==="hidden")return;
+      pending=true;
+      json<Profile>("/api/me").then(next=>{if(active)onProfile(next)}).catch(()=>{})
+        .finally(()=>{pending=false});
+    };
+    const visible=()=>{if(document.visibilityState==="visible")refresh()};
+    document.addEventListener("visibilitychange",visible);
+    window.addEventListener("focus",refresh);
+    window.addEventListener("vector-native",refresh);
+    return ()=>{
+      active=false;
+      document.removeEventListener("visibilitychange",visible);
+      window.removeEventListener("focus",refresh);
+      window.removeEventListener("vector-native",refresh);
+    };
+  },[onProfile]);
   async function copy(){
     try{await navigator.clipboard.writeText(user.telegram_id);toast.success(en?"ID copied":"ID скопирован")}
     catch{toast.error(en?"Could not copy ID":"Не удалось скопировать ID")}
@@ -211,7 +231,7 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
             <Link href="/dev" className="v-action ghost"><CodeIcon size={20}/>{en?"Developer panel":"Панель разработчика"}</Link>
           </>:<>
             <p>{en?"Verify your account to manage your modules.":"Подтверди аккаунт для управления модулями."}</p>
-            <a className="v-action ghost" href="/api/auth/github?return_url=%2F%3Ftab%3Dprofile">{en?"Link GitHub":"Привязать GitHub"}<ArrowRightIcon size={18}/></a>
+            <a className="v-action ghost" href="/api/auth/github?return_url=%2F%3Ftab%3Dprofile" target="_blank" rel="noreferrer">{en?"Link GitHub":"Привязать GitHub"}<ArrowRightIcon size={18}/></a>
           </>}
         </section>
         {!mini&&<button type="button" className="v-text-link logout" onClick={()=>setConfirm("logout")}><SignOutIcon size={20}/>{en?"Log out":"Выйти из аккаунта"}</button>}

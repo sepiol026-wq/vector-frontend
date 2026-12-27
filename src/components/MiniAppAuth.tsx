@@ -40,6 +40,29 @@ export function bootstrapMiniAppSession(): Promise<boolean> {
   return pending;
 }
 
+function startGithubAuth(href:string,app:TelegramApp,event:MouseEvent){
+  event.preventDefault();
+  const url=new URL(href,location.href);
+  url.searchParams.set("format","json");
+  const fallback=()=>{
+    if(app.openLink)app.openLink(href,{try_instant_view:false});
+    else if(app.openUrl)app.openUrl(href);
+    else window.open(href,"_blank","noopener,noreferrer");
+  };
+  void fetch(url.pathname+url.search,{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}})
+    .then(async response=>{
+      const data=await response.json().catch(()=>null) as {url?:string}|null;
+      if(!response.ok||!data?.url)throw new Error("github_start_failed");
+      return data.url;
+    })
+    .then(authorizeUrl=>{
+      if(app.openLink)app.openLink(authorizeUrl,{try_instant_view:false});
+      else if(app.openUrl)app.openUrl(authorizeUrl);
+      else window.open(authorizeUrl,"_blank","noopener,noreferrer");
+    })
+    .catch(fallback);
+}
+
 function tap(event:MouseEvent){
   if(!(event.target instanceof Element)||event.button!==0||event.ctrlKey||event.metaKey)return;
   const button=event.target.closest<HTMLElement>("button,a,[role=tab],[role=option]");
@@ -53,8 +76,18 @@ function tap(event:MouseEvent){
   if(button instanceof HTMLAnchorElement&&button.hasAttribute("download")&&button.dataset.filename){
     if(requestFile(button.href,button.dataset.filename)){event.preventDefault();return;}
   }
-  // GitHub and other external pages cannot be opened inside the Telegram WebView.
-  if(button instanceof HTMLAnchorElement&&openExternal(button.getAttribute("href")||""))event.preventDefault();
+  if(button instanceof HTMLAnchorElement){
+    const href=button.getAttribute("href")||"";
+    let link:URL|null=null;
+    try{link=href?new URL(href,location.href):null}catch{}
+    const app=telegram();
+    if(link&&link.origin===location.origin&&link.pathname.replace(/\/+$/,"")==="/api/auth/github"&&app?.initData){
+      startGithubAuth(link.href,app,event);
+      return;
+    }
+    // GitHub and other external pages cannot be opened inside the Telegram WebView.
+    if(openExternal(href))event.preventDefault();
+  }
 }
 
 function listenToMobile(){
