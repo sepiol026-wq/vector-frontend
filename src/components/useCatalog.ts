@@ -18,7 +18,7 @@ export function useCatalog(filters:Filters, first:CatalogPage|null, initialSeed:
   const cache=useRef(new Map<string,Entry>());
   const [data,setData]=useState<Entry|null>(()=>first?{key:path,page:first,expires:Date.now()+rememberFor}:null);
   const [loading,setLoading]=useState(!first);
-  const [error,setError]=useState(false);
+  const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
   const [paging,setPaging]=useState(false);
   const [moreError,setMoreError]=useState(false);
@@ -40,7 +40,7 @@ export function useCatalog(filters:Filters, first:CatalogPage|null, initialSeed:
     const signal=controller.signal;
     request.current=controller;
     more.current?.abort();
-    setError(false);
+    setError(null);
     setMoreError(false);
     setPaging(false);
     const previous=latest.current;
@@ -65,7 +65,7 @@ export function useCatalog(filters:Filters, first:CatalogPage|null, initialSeed:
         if(signal.aborted)return;
         store({key:path,page,expires:Date.now()+rememberFor});
       }catch{
-        if(!signal.aborted)setError(true);
+        if(!signal.aborted)setError(path);
       }finally{
         complete=true;
         if(!signal.aborted)setLoading(false);
@@ -89,13 +89,18 @@ export function useCatalog(filters:Filters, first:CatalogPage|null, initialSeed:
     finally{if(more.current===controller){more.current=null;setPaging(false)}}
   },[data,filters,paging,path,q,seed,store]);
 
+  // Reuse a fresh cache entry immediately when the user flips between tabs or categories.
+  const cached=data?.key===path?null:cache.current.get(path);
+  const current=data?.key===path?data:(cached&&cached.expires>Date.now()?cached:null);
+  const pending=!current;
+  const failed=error===path;
   const local=useMemo(()=>{
-    if(data?.key===path)return data.page.modules;
+    if(current)return current.page.modules;
     if(!q||!data)return [];
     const lower=q.toLowerCase();
     return data.page.modules.filter(item=>(scope==="all"||scope===item.platform)&&
       [prettyName(item),item.class_name,authorName(item),item.description].some(text=>text?.toLowerCase().includes(lower)));
-  },[path,data,q,scope]);
+  },[current,data,q,scope]);
 
   function refresh() {
     cache.current.delete(path);
@@ -107,7 +112,7 @@ export function useCatalog(filters:Filters, first:CatalogPage|null, initialSeed:
     if(data)seen.current=data.page.modules.slice(0,60).map(item=>item.id).join(",");
     setSeed(Math.random().toString(36).slice(2));
   }
-  return {items:local,loading,error,refresh,shuffle,loadMore,paging,moreError,
-    hasMore:!q && data?.key===path && data.page.has_more,
-    total:data?.key===path?data.page.total:undefined};
+  return {items:local,loading:!failed&&(loading||pending),error:failed,refresh,shuffle,loadMore,paging,moreError,
+    hasMore:!q && Boolean(current?.page.has_more),
+    total:current?.page.total};
 }

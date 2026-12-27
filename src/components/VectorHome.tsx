@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import {
-  ArrowRightIcon, ArrowUpIcon, CaretDownIcon, ClockCounterClockwiseIcon, FireIcon, GameControllerIcon,
+  ArrowRightIcon, ArrowUpIcon, ClockCounterClockwiseIcon, FireIcon, GameControllerIcon,
   ListBulletsIcon, MagnifyingGlassIcon, MusicNotesIcon, ShuffleIcon, SparkleIcon, SquaresFourIcon,
   TranslateIcon, XIcon, ShieldCheckIcon, BrainIcon, ArrowsClockwiseIcon, StackIcon
 } from "@phosphor-icons/react";
@@ -17,6 +17,7 @@ import { CatalogCard, LoadingCards } from "./CatalogCard";
 import { QuickView } from "./QuickView";
 import { hideKeyboard } from "@/lib/tactile";
 import { useCatalog } from "./useCatalog";
+import { VectorSelect } from "./PrivacySelect";
 import "./catalog.css";
 
 const panelLoader=()=>import("./Personal");
@@ -66,6 +67,11 @@ function Composer({filters,lang,busy,input,patch,submit}:ComposerProps){
   const {q,scope,tag}=filters;
   const title=en?"Search modules":"Искать модули";
   const platforms=en?"All platforms":"Все платформы";
+  const platformOptions=[
+    {value:"all" as Scope,title:platforms,detail:en?"Heroku and Hotaru":"Heroku и Hotaru"},
+    {value:"heroku" as Scope,title:"Heroku",detail:en?"Heroku userbot modules":"Модули для Heroku"},
+    {value:"hotaru" as Scope,title:"Hotaru",detail:en?"Hotaru modules":"Модули для Hotaru"},
+  ];
   const change=(value:string)=>patch({q:value,tag:""});
   return <section className="composer" aria-label={title}>
     <h1>{en?"Module ":"Каталог "}<span>{en?"catalog":"модулей"}</span></h1>
@@ -85,14 +91,10 @@ function Composer({filters,lang,busy,input,patch,submit}:ComposerProps){
         aria-label={title} aria-controls="vector-results" enterKeyHint="search"/>
       {q||tag?<button type="button" className="v-icon clear-query" aria-label={en?"Clear search":"Очистить поиск"}
         onClick={()=>{change("");input.current?.focus()}}><XIcon size={18}/></button>:<kbd aria-hidden="true">/</kbd>}
-      <label className="platform-choice" data-active={scope!=="all"}>
-        <StackIcon size={19} weight="duotone"/>
-        <span>{scope==="all"?platforms:scope==="heroku"?"Heroku":"Hotaru"}</span>
-        <CaretDownIcon size={14} weight="bold"/>
-        <select value={scope} aria-label={en?"Platform":"Платформа"} onChange={event=>patch({scope:event.target.value as Scope})}>
-          <option value="all">{platforms}</option><option value="heroku">Heroku</option><option value="hotaru">Hotaru</option>
-        </select>
-      </label>
+      <VectorSelect className={"platform-select"+(scope!=="all"?" active":"")}
+        value={scope} onChange={value=>patch({scope:value})}
+        label={en?"Platform":"Платформа"} options={platformOptions}
+        leading={<StackIcon size={19} weight="duotone"/>}/>
       <button type="submit" className="go-query" aria-label={title}><ArrowRightIcon size={24} weight="bold"/></button>
     </form>
     <div className="suggestions" role="group" aria-label={en?"Topics":"Темы"}>

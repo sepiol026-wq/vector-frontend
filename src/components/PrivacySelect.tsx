@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSurfacePresence } from "@/components/ModalPresence";
 import { createRipple } from "@/lib/ripple";
 
@@ -16,8 +16,9 @@ export function PrivacySelect({ value, onChange, lang }: {
   ]} />;
 }
 
-export function VectorSelect<T extends string>({ value, onChange, label, options, showDetail = false }: {
+export function VectorSelect<T extends string>({ value, onChange, label, options, showDetail = false, className, leading }: {
   value: T; onChange: (value: T) => void; label: string; showDetail?: boolean;
+  className?: string; leading?: ReactNode;
   options: readonly { value: T; title: string; detail: string }[];
 }) {
   const [open, setOpen] = useState(false);
@@ -37,7 +38,7 @@ export function VectorSelect<T extends string>({ value, onChange, label, options
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
 
-  return <div className="vector-select" ref={root} onBlur={event => {
+  return <div className={"vector-select"+(className?" "+className:"")} ref={root} onBlur={event => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
   }} onKeyDown={event => {
     if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); }
@@ -45,7 +46,8 @@ export function VectorSelect<T extends string>({ value, onChange, label, options
     <button ref={trigger} type="button" className="vector-select-trigger" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={mounted ? id : undefined}
       onMouseDown={createRipple} onClick={() => setOpen(value => !value)}
       onKeyDown={event => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); } }}>
-      <span>{options.find(option => option.value === value)?.title}{showDetail ? <small>{options.find(option => option.value === value)?.detail}</small> : null}</span>
+      {leading ? <span className="vector-select-leading" aria-hidden="true">{leading}</span> : null}
+      <span className="vector-select-value">{options.find(option => option.value === value)?.title}{showDetail ? <small>{options.find(option => option.value === value)?.detail}</small> : null}</span>
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : undefined }}><path d="M3 5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {mounted ? <ul ref={menu} id={id} className="vector-menu" role="listbox" aria-label={label} data-state={open ? "open" : "closing"} inert={!open} aria-hidden={!open || undefined}

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { haptic, option, requestFile, supported, telegram, type TelegramApp } from "@/lib/tactile";
+import { haptic, openExternal, option, requestFile, supported, telegram, type TelegramApp } from "@/lib/tactile";
 
 let pending: Promise<boolean> | null = null;
 let sdk: Promise<TelegramApp|undefined> | undefined;
@@ -51,8 +51,10 @@ function tap(event:MouseEvent){
   }else haptic(button.matches(".v-icon,.clear-query,.cmd-copy,.modal-close")?"soft":"light");
   // A Mini App download is handled by the system sheet. Signed module links do not need cookies.
   if(button instanceof HTMLAnchorElement&&button.hasAttribute("download")&&button.dataset.filename){
-    if(requestFile(button.href,button.dataset.filename))event.preventDefault();
+    if(requestFile(button.href,button.dataset.filename)){event.preventDefault();return;}
   }
+  // GitHub and other external pages cannot be opened inside the Telegram WebView.
+  if(button instanceof HTMLAnchorElement&&openExternal(button.getAttribute("href")||""))event.preventDefault();
 }
 
 function listenToMobile(){

@@ -9,6 +9,9 @@ export type TelegramApp = {
   setHeaderColor?:(color:string)=>void;setBackgroundColor?:(color:string)=>void;setBottomBarColor?:(color:string)=>void;
   onEvent?:(event:string,handler:()=>void)=>void;offEvent?:(event:string,handler:()=>void)=>void;
   downloadFile?:(options:{url:string;file_name:string},callback?:(accepted:boolean)=>void)=>void;
+  openLink?:(url:string,options?:{try_instant_view?:boolean})=>void;
+  openTelegramLink?:(url:string)=>void;
+  openUrl?:(url:string)=>void;
   disableVerticalSwipes?:()=>void;enableVerticalSwipes?:()=>void;
   BackButton?:{show():void;hide():void;onClick(fn:()=>void):void;offClick(fn:()=>void):void};
   HapticFeedback?:{
@@ -69,4 +72,32 @@ export function requestFile(url:string, filename:string){
     app.downloadFile({url:target.href,file_name:filename.replace(/[^\p{L}\d._-]/gu,"_").slice(-112)});
     return true;
   }catch{return false}
+}
+
+export function openExternal(url: string) {
+  const app = telegram();
+  if (!app?.initData || !url) return false;
+  let target: URL;
+  try { target = new URL(url, location.href); } catch { return false; }
+  if (target.protocol !== "https:" && target.protocol !== "http:") return false;
+  const external = target.origin !== location.origin || target.pathname.startsWith("/api/auth/github");
+  if (!external) return false;
+  try {
+    if ((target.hostname === "t.me" || target.hostname === "telegram.me") && app.openTelegramLink) {
+      app.openTelegramLink(target.href);
+      return true;
+    }
+    if (app.openLink) {
+      app.openLink(target.href, { try_instant_view: false });
+      return true;
+    }
+    if (app.openUrl) {
+      app.openUrl(target.href);
+      return true;
+    }
+    window.open(target.href, "_blank", "noopener,noreferrer");
+    return true;
+  } catch {
+    return false;
+  }
 }
