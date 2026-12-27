@@ -21,7 +21,8 @@ import { TagLink } from "@/components/TagLink";
 import { OfficialBadge } from "@/components/OfficialBadge";
 import { parseTags } from "@/lib/tags";
 import { NavBar } from "@/components/NavBar";
-import { ModuleBannerTheme } from "@/components/ModuleBannerTheme";
+import { ModuleSections, CommandCopy } from "@/components/ModuleSections";
+import "@/components/module-detail.css";
 import { TranslatableText } from "@/components/TranslatableText";
 import { resolveLang } from "@/lib/lang";
 
@@ -29,7 +30,7 @@ import { ModuleDiff } from "@/components/ModuleDiff";
 
 type PageProps = {
   params: Promise<{ owner: string; module_name: string }>;
-  searchParams?: Promise<{ rev?: string; diff?: string; lang?: string }>;
+  searchParams?: Promise<{ platform?: string; rev?: string; diff?: string; lang?: string }>;
 };
 
 type Command = { cmd: string; desc: string; desc_ru?: string; desc_ua?: string; desc_de?: string; desc_jp?: string; desc_leet?: string; desc_neofit?: string; desc_tiktok?: string; desc_uwu?: string; is_inline?: boolean; is_placeholder?: boolean };
@@ -61,8 +62,9 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
   const decodedName = safeDecodeRouteParam(p.module_name);
   const query = (await searchParams) ?? {};
   const lang = await resolveLang(query.lang);
+  const platform = query.platform ? "platform=" + encodeURIComponent(query.platform) : "";
 
-  const { targetModule, user, revisions, ratingSummary, securityCheck, securityQuota, officialDeveloper, sourceToken } = await backend<ModuleView>(`/api/web/module-view/${encodeURIComponent(p.owner)}/${encodeURIComponent(p.module_name)}?rev=${encodeURIComponent(query.rev ?? "")}`);
+  const { targetModule, user, revisions, ratingSummary, securityCheck, securityQuota, officialDeveloper, sourceToken } = await backend<ModuleView>(`/api/web/module-view/${encodeURIComponent(p.owner)}/${encodeURIComponent(p.module_name)}?rev=${encodeURIComponent(query.rev ?? "")}&${platform}`);
 
   const activeRevisionNo = revisionNumber(query.rev);
   const activeRevision = revisions.find((r) => r.revision_no === activeRevisionNo) ?? null;
@@ -75,6 +77,7 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
   if (query.diff !== undefined && !diffRevision) notFound();
   const diffQuery = new URLSearchParams({ base: String(diffRevision?.revision_no) });
   if (activeRevision) diffQuery.set("head", String(activeRevision.revision_no));
+  if (query.platform) diffQuery.set("platform",query.platform);
   const initialDiff = diffRevision
     ? await backend<ComponentProps<typeof ModuleDiff>["initialDiff"]>(`/api/modules/${encodeURIComponent(p.owner)}/${encodeURIComponent(p.module_name)}/diff?${diffQuery}`)
     : null;
@@ -84,7 +87,7 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
   const lineCount = displayedCode.split("\n").length;
   const codeSize = new Intl.NumberFormat("ru-RU").format(
     activeRevision?.raw_code_size ?? targetModule.raw_code_size ?? Buffer.byteLength(displayedCode, "utf8"));
-  const revQuery = activeRevision ? `?rev=${activeRevision.revision_no}` : "";
+  const revQuery = "?" + [platform,activeRevision ? `rev=${activeRevision.revision_no}` : ""].filter(Boolean).join("&");
   const rawUrl = `/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(targetModule.name)}/source/${sourceToken}/raw${revQuery}`;
   const downloadUrl = `/api/modules/${encodeURIComponent(owner)}/${encodeURIComponent(targetModule.name)}/source/${sourceToken}/download${revQuery}`;
   const dlCommand = `dlm https://www.0xvector.lol/modules/${encodeURIComponent(owner)}/${encodeURIComponent(targetModule.name)}/source`;
@@ -93,63 +96,52 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
 
   return (
     <>
-      <NavBar backHref="/" user={navUser} tabs={[
+      <NavBar user={navUser} tabs={[
         { label: lang === "en" ? "Catalog" : "Каталог", href: "/" },
         { label: lang === "en" ? "Stats" : "Статистика", href: "/?tab=stats" },
         { label: lang === "en" ? "Collections" : "Коллекции", href: "/?tab=collections" },
       ]} lang={lang} />
 
-      <ModuleBannerTheme banner={targetModule.banner} scopeKey={`${owner}/${targetModule.name}/${query.rev ?? "current"}`}>
-      <section className="hero-card">
-        <nav className="module-sections" aria-label={lang === "en" ? "On this page" : "На этой странице"}>
-          <a href="#module-install">{lang === "en" ? "Install" : "Установка"}</a>
-          <a href="#module-commands">{lang === "en" ? "Commands" : "Команды"}</a>
-          <a href="#module-revisions">{lang === "en" ? "Versions" : "Версии"}</a>
-          <a href="#module-code">{lang === "en" ? "Source" : "Исходник"}</a>
-          <a href="#module-comments">{lang === "en" ? "Comments" : "Комментарии"}</a>
-        </nav>
-        <div className="hero-content">
-          <div>
-            <ModuleBanner src={targetModule.banner} className="module-banner-hero" />
-            <div className="title-row">
-              <h1>{targetModule.name}</h1>
-              {officialDeveloper ? <span className="official-badge"><OfficialBadge size={15} title={lang === "en" ? "Official developer" : "Официальный разработчик"} />{lang === "en" ? "official developer" : "офиц. разработчик"}</span> : null}
+      <div className="module-detail">
+        <section className="detail-header">
+          <div className="detail-cover">{targetModule.banner && <img className="ambient-banner" alt="" aria-hidden="true" src={targetModule.banner}/>}<ModuleBanner src={targetModule.banner} alt={targetModule.name} className="module-banner-hero" /></div>
+          <div className="detail-summary">
+            <div className="detail-heading"><h1>{targetModule.name}</h1><span>v{targetModule.version}</span></div>
+            <div className="detail-byline">
+              <Link href={`/developers/${encodeURIComponent(targetModule.source_owner || owner)}`}>{targetModule.developer}{officialDeveloper && <OfficialBadge size={15} />}</Link>
+              <span>·</span><time>{formatDate(displayedUpdatedAt,lang)}</time>
             </div>
             <TranslatableText text={targetModule.description || (lang === "en" ? "Description is not added yet." : "Описание пока не добавлено.")} lang={lang} className="description" />
-            <section id="module-install" className="module-install">
-              <InstallButton owner={owner} moduleName={targetModule.name} dlCommand={dlCommand} lang={lang} />
-            </section>
-            <section id="module-commands" className="hero-commands">
-              <div className="section-heading"><span>{lang === "en" ? "Commands" : "Команды"}</span><b>{commands.length}</b></div>
-              {commands.length ? <div className="command-list">{commands.map((c) => <div className="command-pill" key={c.cmd}><code>{c.is_placeholder ? `{${c.cmd}}` : c.is_inline ? `@bot ${c.cmd}` : `.${c.cmd}`}</code> <TranslatableText text={localizedDesc(c, lang) || (lang === "en" ? "No description" : "Без описания")} lang={lang} /></div>)}</div> : <p className="muted">{lang === "en" ? "No commands found." : "Команды не найдены."}</p>}
-            </section>
+            <div className="detail-actions" id="module-install"><InstallButton owner={owner} moduleName={targetModule.name} dlCommand={dlCommand} lang={lang} /><AddToCollectionButton moduleName={targetModule.name} owner={owner} lang={lang} /></div>
+            <div className="detail-feedback"><ModuleRatingPanel moduleName={targetModule.name} owner={owner} initial={ratingSummary} lang={lang} /><a href={downloadUrl} download><svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>{lang==="ru"?"Скачать .py":"Download .py"}</a></div>
           </div>
-          <div className="meta-panel">
-            <div><span>{lang === "en" ? "Rating" : "Рейтинг"}</span><ModuleRatingPanel moduleName={targetModule.name} owner={owner} initial={ratingSummary} lang={lang} /></div>
-            <div><span>{lang === "en" ? "Author" : "Автор"}</span><strong><span className="author-line"><Link href={`/developers/${encodeURIComponent(targetModule.source_owner || owner)}`} prefetch style={{ color: "#58a6ff", textDecoration: "none" }}>{targetModule.developer}</Link>{officialDeveloper ? <OfficialBadge size={15} title={lang === "en" ? "Official developer" : "Официальный разработчик"} /> : null}</span><br /><small style={{ color: "#6b7280", fontSize: 12 }}>{owner}</small></strong></div>
-            <div><span>{lang === "en" ? "Class" : "Класс"}</span><strong>{targetModule.class_name}</strong></div>
-            <div><span>{lang === "en" ? "Version" : "Версия"}</span><strong>{targetModule.version}</strong></div>
-            {targetModule.tags ? <div><span>{lang === "en" ? "Tags" : "Теги"}</span><div className="module-tags">{parseTags(targetModule.tags).map((t, i) => <TagLink key={t} tag={t} index={i} />)}</div></div> : null}
-            <div><span>{lang === "en" ? "Updated" : "Обновлено"}</span><strong>{formatDate(displayedUpdatedAt, lang)}</strong></div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}><AddToCollectionButton moduleName={targetModule.name} owner={owner} lang={lang} /></div>
+        </section>
+        <ModuleSections lang={lang} initial={diffRevision ? 2 : activeRevision ? 1 : 0}>
+          <div className="detail-overview">
+            <section className="detail-commands">
+              <h2>{lang==="ru"?"Команды":"Commands"} <span>{commands.length}</span></h2>
+              {commands.length ? commands.map((c,i)=>{
+                const cmd=c.is_placeholder?`{${c.cmd}}`:c.is_inline?`@bot ${c.cmd}`:`.${c.cmd}`;
+                return <div key={i} className="detail-command"><code>{cmd}</code><span><TranslatableText text={localizedDesc(c,lang)||(lang==="ru"?"Без описания":"No description")} lang={lang}/></span><CommandCopy lang={lang} value={cmd}/></div>
+              }):<p className="muted">{lang==="ru"?"Команды не указаны":"No commands listed"}</p>}
+            </section>
+            <aside className="detail-about">
+              <h2>{lang==="ru"?"О модуле":"About"}</h2>
+              <dl>
+                {targetModule.class_name && <div><dt>{lang==="ru"?"Класс":"Class"}</dt><dd>{targetModule.class_name}</dd></div>}
+                <div><dt>{lang==="ru"?"Строк кода":"Lines of code"}</dt><dd>{lineCount}</dd></div>
+                <div><dt>{lang==="ru"?"Зависимости":"Dependencies"}</dt><dd>{dependencies.length?dependencies.join(", "):lang==="ru"?"Нет":"None"}</dd></div>
+                {targetModule.tags && <div><dt>{lang==="ru"?"Теги":"Tags"}</dt><dd>{parseTags(targetModule.tags).map((t,i)=><TagLink key={t} tag={t} index={i}/>)}</dd></div>}
+              </dl>
+            </aside>
+            <div className="detail-scan"><ModuleSecurityPanel owner={owner} moduleName={targetModule.name} initialCheck={securityCheck} initialQuota={securityQuota} canCheck={Boolean(user)} lang={lang} /></div>
           </div>
+          <div className="code-card"><div className="code-toolbar">
+          <div className="code-title">{lang === "en" ? "Source code" : "Исходный код"} · {codeSize} {lang === "en" ? "B" : "Б"}</div>
+          <div className="code-actions"><a href={rawUrl} rel="nofollow" target="_blank">{lang==="ru"?"Открыть":"Raw"}</a><a href={downloadUrl} rel="nofollow">{lang === "en" ? "Download" : "Скачать"}</a></div>
         </div>
-      </section>
-
-      <section className="info-grid">
-        <article className="glass-card">
-          <div className="section-heading"><span>{lang === "en" ? "Packages" : "Пакеты"}</span><b>{dependencies.length}</b></div>
-          {dependencies.length ? <div className="dependency-list">{dependencies.map((d) => <code key={d}>{d}</code>)}</div> : <p className="muted">{lang === "en" ? "No dependencies." : "Зависимости не указаны."}</p>}
-        </article>
-        <ModuleSecurityPanel owner={owner} moduleName={targetModule.name} initialCheck={securityCheck} initialQuota={securityQuota} canCheck={Boolean(user)} lang={lang} />
-      </section>
-
-      <section id="module-revisions" className="glass-card" style={{ maxWidth: "1180px", margin: "0 auto 22px" }}>
-        <div className="section-heading">
-          <span>{lang === "en" ? "Source revisions" : "Ревизии исходника"}</span>
-          <b>{revisions.length}</b>
-        </div>
-        <ModuleDiff
+        <CodeBlock code={displayedCode} language="python" label={`${lang === "en" ? "Module source code" : "Исходный код модуля"} ${targetModule.name}`} /></div>
+          <section className="detail-history"><h2>{lang==="ru"?"История версий":"Version history"}</h2><ModuleDiff
           owner={owner}
           name={targetModule.name}
           lang={lang}
@@ -158,22 +150,10 @@ export async function ModuleSourceContent({ params, searchParams }: PageProps) {
           currentDate={formatDate(targetModule.updated_at, lang)}
           viewedRevision={activeRevision?.revision_no ?? null}
           initialDiff={initialDiff}
-        />
-      </section>
-
-      { }
-
-      <section id="module-code" className="code-card">
-        <div className="code-toolbar">
-          <div className="code-window-controls" aria-hidden="true"><span className="window-dot red" /><span className="window-dot yellow" /><span className="window-dot green" /></div>
-          <div className="code-title">{lang === "en" ? "Source code" : "Исходный код"} · {lineCount} {lang === "en" ? "lines" : "строк"} · {codeSize} {lang === "en" ? "bytes" : "байт"}</div>
-          <div className="code-actions"><a href={rawUrl} rel="nofollow" target="_blank">Raw</a><a href={downloadUrl} rel="nofollow">{lang === "en" ? "Download" : "Скачать"}</a></div>
-        </div>
-        <CodeBlock code={displayedCode} language="python" label={`${lang === "en" ? "Module source code" : "Исходный код модуля"} ${targetModule.name}`} />
-      </section>
-
-      <div id="module-comments"><ModuleComments owner={owner} moduleName={targetModule.name} canPost={Boolean(user)} lang={lang} /></div>
-      </ModuleBannerTheme>
+        /></section>
+          <div><ModuleComments owner={owner} moduleName={targetModule.name} canPost={Boolean(user)} lang={lang} /></div>
+        </ModuleSections>
+      </div>
     </>
   );
 }

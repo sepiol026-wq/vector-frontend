@@ -1,0 +1,9 @@
+.liquid{position:absolute;left:0;pointer-events:none;border-radius:32px;transition:width .3s cubic-bezier(.2,.8,.2,1);overflow:clip}
+body .gb-nav .gb-tab{position:relative}
+body .gb-nav .gb-tab.active{background:transparent;color:#fff}
+body .section-tabs:after{display:none}
+body .section-tabs{gap:clamp(2px,1vw,16px)}
+body .section-tabs button{padding-inline:clamp(6px,1.6vw,24px)}
+@media(min-width:800px){html body .gb-nav:not([hidden]){position:relative}}
+@media(max-width:799px){html[data-theme] body .gb-nav:not([hidden]){background:rgb(18 18 20/.62);backdrop-filter:blur(15px) saturate(150%)}}
+@media(prefers-reduced-motion:reduce){.liquid{transition:none!important;transform:translateX(var(--still))!important}}

@@ -5,13 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ModalPresence } from "@/components/ModalPresence";
-import { VectorMotion } from "@/components/VectorMotion";
-import { SearchHeadline } from "@/components/SearchHeadline";
-import { searchPhrases } from "@/components/search-phrases";
 
 import { ModuleBanner } from "@/components/ModuleBanner";
 import { TagLink } from "@/components/TagLink";
 import { CollectionCard } from "@/components/CollectionCard";
+import { Appearance } from "@/components/Appearance";
 import { NavBar } from "@/components/NavBar";
 import { UserAvatar } from "@/components/UserAvatar";
 import { CollectionEditor } from "@/components/CollectionEditor";
@@ -43,12 +41,13 @@ function ModulePreview({ module, lang }: { module: ModuleCard; lang: "ru" | "en"
   const [countDecay, setCountDecay] = useState<"like" | "dislike" | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const srcHref = module.source_url;
+  const platform = new URL(srcHref, "https://www.0xvector.lol").searchParams.get("platform");
   const desc = module.locales?.description_en || module.description || (lang === "en" ? "Description is not added yet." : "Описание пока не добавлено.");
   const displayDesc = lang === "ru" ? (module.description || desc) : desc;
    async function vote(action: "like" | "dislike", e: React.MouseEvent) {
     const oldVote = userVote;
     e.stopPropagation(); setVoting(action); setAnimating(action);
-    const r = await fetch(`/api/web/rate/${encodeURIComponent(module.source_owner)}/${encodeURIComponent(module.name)}/${action}`, { method: "POST" });
+    const r = await fetch(`/api/web/rate/${encodeURIComponent(module.source_owner)}/${encodeURIComponent(module.name)}/${action}${platform ? "?platform=" + encodeURIComponent(platform) : ""}`, { method: "POST" });
     setVoting(null);
     if (r.status === 401) { setShowAuth(true); setAnimating(null); return; }
     if (r.ok) {
@@ -72,9 +71,9 @@ function ModulePreview({ module, lang }: { module: ModuleCard; lang: "ru" | "en"
   function goCard(e: React.MouseEvent) { if ((e.target as HTMLElement).closest("a,button")) return;  router.prefetch(srcHref); router.push(srcHref); }
   return <>
 <article className="module-card" onMouseEnter={() => router.prefetch(srcHref)} onFocus={() => router.prefetch(srcHref)} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest("a,button")) createRipple(e); }} onClick={goCard}>
-<ModuleBanner src={module.banner} className="module-banner-card" />
+{module.banner ? <ModuleBanner src={module.banner} alt={module.name} className="module-banner-card" /> : <span className="v-monogram" aria-hidden="true">{module.name.slice(0,2)}</span>}
 <span className="module-head">
-<strong>{module.name}</strong>
+<strong><Link href={srcHref}>{module.name}</Link></strong>
 <em>v{module.version}</em>
 </span>
 <span className="module-class">{module.class_name}</span>
@@ -84,20 +83,20 @@ function ModulePreview({ module, lang }: { module: ModuleCard; lang: "ru" | "en"
 </Link>
 </span>
 <span className="module-actions" onClick={e => e.stopPropagation()}>
-<button className={"ma-vote" + (userVote === "like" ? " selected" : "") + (animating === "like" ? " vote-pop-like" : "")} onMouseDown={(e) => createRipple(e)} onClick={e => vote("like", e)} disabled={!!voting}>
+<button aria-label={lang === "en" ? "Like" : "Нравится"} className={"ma-vote" + (userVote === "like" ? " selected" : "") + (animating === "like" ? " vote-pop-like" : "")} onMouseDown={(e) => createRipple(e)} onClick={e => vote("like", e)} disabled={!!voting}>
 <span className={animating === "like" ? "vote-pop" : ""}>
 <LikeIcon />
 </span>
 <b className={(countBump === "like" ? "count-bump " : "") + (countDecay === "like" ? "decay-snap" : "")}>{mlikes}</b>
 </button>
-<button className={"ma-vote ma-vote-d" + (userVote === "dislike" ? " selected" : "") + (animating === "dislike" ? " vote-pop-dislike" : "")} onMouseDown={(e) => createRipple(e)} onClick={e => vote("dislike", e)} disabled={!!voting}>
+<button aria-label={lang === "en" ? "Dislike" : "Не нравится"} className={"ma-vote ma-vote-d" + (userVote === "dislike" ? " selected" : "") + (animating === "dislike" ? " vote-pop-dislike" : "")} onMouseDown={(e) => createRipple(e)} onClick={e => vote("dislike", e)} disabled={!!voting}>
 <span className={animating === "dislike" ? "vote-pop" : ""}>
 <DislikeIcon />
 </span>
 <b className={(countBump === "dislike" ? "count-bump " : "") + (countDecay === "dislike" ? "decay-snap" : "")}>{mdislikes}</b>
 </button>
-<a href={module.source_raw_url ?? module.source_url} rel="nofollow" target="_blank">Raw</a>
-<a href={module.source_download_url ?? module.source_url} rel="nofollow">Download .py</a>
+<a href={module.source_raw_url ?? module.source_url} rel="nofollow" target="_blank">{lang === "en" ? "Source" : "Код"}</a>
+<a href={module.source_download_url ?? module.source_url} rel="nofollow">{lang === "en" ? "Download" : "Скачать"}</a>
 </span>
 </article>
 <AuthRequiredModal open={showAuth} title={lang === "en" ? "Sign in with Telegram" : "Войдите через Telegram"} description={lang === "en" ? "Sign in to rate modules." : "Войдите, чтобы оценивать модули."} onClose={() => setShowAuth(false)} lang={lang} />
@@ -120,17 +119,6 @@ export function VectorHome({ initialUser: serverUser }: { initialUser?: WebUser 
     return cookieLang === "en" ? "en" : "ru";
   }
   const [lang, setLang] = useState<"ru" | "en">("ru");
-  const [example, setExample] = useState(1);
-  useEffect(() => {
-    let previous = -1;
-    try { previous = Number(sessionStorage.getItem("vector-search-example") ?? -1); } catch {}
-    const count = searchPhrases.ru.length;
-    const next = previous >= 0 && previous < count
-      ? (previous + 1 + Math.floor(Math.random() * (count - 1))) % count
-      : Math.floor(Math.random() * count);
-    setExample(next);
-    try { sessionStorage.setItem("vector-search-example", String(next)); } catch {}
-  }, []);
   useEffect(() => {
     const syncLang = () => {
       const l = readLang();
@@ -145,6 +133,7 @@ export function VectorHome({ initialUser: serverUser }: { initialUser?: WebUser 
     };
   }, []);
   const [query, setQuery] = useState(""); const searchParams = useSearchParams(); const activeTag = searchParams.get("tag")?.trim() ?? ""; const [catalog, setCatalog] = useState<ModuleCard[]>([]); const [results, setResults] = useState<ModuleCard[]>([]); const [ratings, setRatings] = useState<ProfileRating[]>([]); const [securityQuota, setSecurityQuota] = useState<SecurityQuota | null>(null); const [activeTab, setActiveTab] = useState<"search" | "profile" | "stats" | "collections">(() => { const tab = searchParams.get("tab"); return tab === "profile" || tab === "collections" || tab === "stats" ? tab : "search"; }); const [loading, setLoading] = useState(false); const [catalogOffset, setCatalogOffset] = useState(0); const [catalogReady, setCatalogReady] = useState(false); const [devStats, setDevStats] = useState<DevStat[]>([]); const [statsLoading, setStatsLoading] = useState(false); const [ratingsLoading, setRatingsLoading] = useState(false); const [profileListLimits, setProfileListLimits] = useState({ ratings: 4, collections: 4, modules: 4 }); const [pubCollections, setPubCollections] = useState<CollectionListRow[]>([]); const [pubColReady, setPubColReady] = useState(false); const [collectionsLoading, setCollectionsLoading] = useState(false); const [isInMiniApp, setIsInMiniApp] = useState(false); const [catalogHasMore, setCatalogHasMore] = useState(true); const [catalogLoading, setCatalogLoading] = useState(false); const [recSeed, setRecSeed] = useState(() => String(Math.random())); const [recVer, setRecVer] = useState(0); const [searchHydrated, setSearchHydrated] = useState(false);
+const pageSeen = useRef("");
 const [seenIds, setSeenIds] = useState<string[]>(() => {
   if (typeof window === "undefined") return [];
   try { const raw = sessionStorage.getItem("vec_seen"); return raw ? JSON.parse(raw) : []; } catch { return []; }
@@ -197,7 +186,7 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
     } catch {}
     setSearchHydrated(true);
   }, []);
-  useEffect(() => { const controller = new AbortController(); void (async () => { try { const sid = seenIds.join(","); const endpoint = activeTag ? `/api/web/tags?tag=${encodeURIComponent(activeTag)}&limit=20&offset=0` : `/api/web/recommendations?limit=20&offset=0&seed=${recSeed}${sid ? "&seen_ids=" + encodeURIComponent(sid) : ""}`; const r = await fetch(endpoint, { cache: "no-cache", signal: controller.signal }); if (r.ok && !controller.signal.aborted) { const data = (await r.json()) as { modules: ModuleCard[]; has_more: boolean; next_offset: number }; setCatalog(data.modules); setCatalogOffset(data.next_offset); setCatalogHasMore(data.has_more); if (!activeTag) pushSeenIds(data.modules.map(m => m.id)); } } catch (error) { if (!(error instanceof DOMException && error.name === "AbortError")) console.error(error); } finally { if (!controller.signal.aborted) setCatalogReady(true); } })(); return () => controller.abort();
+  useEffect(() => { const controller = new AbortController(); void (async () => { try { const sid = seenIds.join(","); pageSeen.current = sid; const endpoint = activeTag ? `/api/web/tags?tag=${encodeURIComponent(activeTag)}&limit=20&offset=0` : `/api/web/recommendations?limit=20&offset=0&seed=${recSeed}${sid ? "&seen_ids=" + encodeURIComponent(sid) : ""}`; const r = await fetch(endpoint, { cache: "no-cache", signal: controller.signal }); if (r.ok && !controller.signal.aborted) { const data = (await r.json()) as { modules: ModuleCard[]; has_more: boolean; next_offset: number }; setCatalog(data.modules); setCatalogOffset(data.next_offset); setCatalogHasMore(data.has_more); if (!activeTag) pushSeenIds(data.modules.map(m => m.id)); } } catch (error) { if (!(error instanceof DOMException && error.name === "AbortError")) console.error(error); } finally { if (!controller.signal.aborted) setCatalogReady(true); } })(); return () => controller.abort();
   }, [recVer, activeTag]);
   useEffect(() => { if (!tabMounted.current) { tabMounted.current = true; return; } if (activeTab === "search" && !query.trim()) { setRecSeed(String(Math.random())); setRecVer(v => v + 1); setCatalogOffset(0); setCatalogHasMore(true); } }, [activeTab]);
   useEffect(() => { if (activeTag) { setActiveTab("search"); setQuery(""); } }, [activeTag]);
@@ -237,7 +226,7 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, searchHydrated, searchRetry]);
 
-  useEffect(() => { if (query.trim() || !catalogHasMore) return; const target = loadMoreRef.current; if (!target) return; const observer = new IntersectionObserver((entries) => { if (!entries[0]?.isIntersecting || catalogLoading) return; setCatalogLoading(true); void (async () => { try { const sid = seenIds.join(","); const endpoint = activeTag ? `/api/web/tags?tag=${encodeURIComponent(activeTag)}&limit=12&offset=${catalogOffset}` : `/api/web/recommendations?limit=12&offset=${catalogOffset}&seed=${recSeed}${sid ? "&seen_ids=" + encodeURIComponent(sid) : ""}`; const r = await fetch(endpoint, { cache: "no-cache" }); if (!r.ok) return; const data = (await r.json()) as { modules: ModuleCard[]; has_more: boolean; next_offset: number }; setCatalog((prev) => [...prev, ...data.modules]); setCatalogOffset(data.next_offset); setCatalogHasMore(data.has_more); if (!activeTag) pushSeenIds(data.modules.map(m => m.id)); } finally { setCatalogLoading(false); } })(); }, { rootMargin: "400px" }); observer.observe(target); return () => observer.disconnect(); }, [query, activeTag, catalogOffset, catalogHasMore, catalogLoading]);
+  useEffect(() => { if (!catalogReady || query.trim() || !catalogHasMore) return; const target = loadMoreRef.current; if (!target) return; const observer = new IntersectionObserver((entries) => { if (!entries[0]?.isIntersecting || catalogLoading) return; setCatalogLoading(true); void (async () => { try { const sid = pageSeen.current; const endpoint = activeTag ? `/api/web/tags?tag=${encodeURIComponent(activeTag)}&limit=12&offset=${catalogOffset}` : `/api/web/recommendations?limit=12&offset=${catalogOffset}&seed=${recSeed}${sid ? "&seen_ids=" + encodeURIComponent(sid) : ""}`; const r = await fetch(endpoint, { cache: "no-cache" }); if (!r.ok) return; const data = (await r.json()) as { modules: ModuleCard[]; has_more: boolean; next_offset: number }; setCatalog((prev) => [...prev, ...data.modules]); setCatalogOffset(data.next_offset); setCatalogHasMore(data.has_more); if (!activeTag) pushSeenIds(data.modules.map(m => m.id)); } finally { setCatalogLoading(false); } })(); }, { rootMargin: "400px" }); observer.observe(target); return () => observer.disconnect(); }, [catalogReady, query, activeTag, catalogOffset, catalogHasMore, catalogLoading]);
   async function logout() { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; }
   async function handleCreateCollection(data: { name: string; description: string; privacy: string; show_author: boolean }) { const r = await fetch("/api/collections", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cache: "no-cache" }); if (r.ok) { setShowCollectionEditor(false); toast.success(lang === "en" ? "Collection created" : "Коллекция создана"); const rd = await fetch("/api/collections/user/me", { cache: "no-cache" }); if (rd.ok) { const d = await rd.json() as { collections: UserCollection[] }; setUserCollections(d.collections); } } else { toast.error(lang === "en" ? "Failed to create collection" : "Не удалось создать коллекцию"); } }
   async function fetchPubCollections() {
@@ -254,11 +243,7 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
     } finally { setCollectionsLoading(false); }
   }
   const shownModules = query.trim() ? results : catalog;
-  const displayModules = useMemo(() => {
-    if (query.trim() || activeTag || shownModules.length === 0) return shownModules;
-    return [...shownModules, ...shownModules, ...shownModules];
-  }, [query, activeTag, shownModules]);
-
+  const displayModules = useMemo(() => Array.from(new Map(shownModules.map(m => [m.id || m.source_url, m])).values()), [shownModules]);
   const selectTab = (tab: "search" | "profile" | "stats" | "collections") => { setActiveTab(tab); const url = new URL(window.location.href); if (tab === "search") url.searchParams.delete("tab"); else url.searchParams.set("tab", tab); window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`); window.dispatchEvent(new Event("vector-title-change")); };
   const handleConnectGithub = () => { window.location.href = "/api/auth/github?return_url=%2F%3Ftab%3Dprofile"; };
   const handleUnlinkGithub = async () => {
@@ -276,26 +261,19 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
   };
 
   return <main className="app-shell vector-home" data-tab={activeTab}>
-<VectorMotion tab={activeTab} loading={loading} revision={query.trim() ? results : catalog} />
-<div className="parallax-bg">
-<span className="p-layer p-layer-1" />
-<span className="p-layer p-layer-2" />
-<span className="p-layer p-layer-3" />
-</div>
 <NavBar user={initialUser ? { display_name: initialUser.display_name, username: initialUser.username, photo_url: initialUser.photo_url } : null} tabs={[{ label: lang === "en" ? "Catalog" : "Каталог", active: activeTab === "search", onClick: () => selectTab("search") }, { label: lang === "en" ? "Stats" : "Статистика", active: activeTab === "stats", onClick: () => selectTab("stats") }, { label: lang === "en" ? "Collections" : "Коллекции", active: activeTab === "collections", onClick: () => selectTab("collections") }]} lang={lang} onUserClick={initialUser ? () => selectTab("profile") : undefined} />
     {activeTab === "search" ? <>
 <section className="hero-card vector-explore">
-<div className="vector-signal" aria-hidden="true"><span className="vector-signal-word">VECTOR</span><span className="vector-signal-echo">VECTOR</span><span className="vector-signal-track" /><span className="vector-signal-track" /><span className="vector-signal-track" /><span className="vector-signal-dot" /></div>
-{activeTag ? <h1>#{activeTag}</h1> : <SearchHeadline lang={lang} paused={Boolean(query)} />}
+<h1>{activeTag ? "#"+activeTag : lang === "en" ? "Catalog" : "Каталог"}</h1>
 <label className={`search-glass${query ? " active" : ""}${loading ? " loading" : ""}`}>
-<span className="sg-dot" />
-<input aria-label={lang === "en" ? "Search modules, classes, developers" : "Поиск по модулям, классам, разработчикам"} aria-controls="vector-results" aria-busy={loading} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchPhrases[lang][example]} autoFocus />
-<span className="vector-search-signal" aria-hidden="true" />
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+<input aria-label={lang === "en" ? "Search modules, classes, developers" : "Поиск по модулям, классам, разработчикам"} aria-controls="vector-results" aria-busy={loading} value={query} onChange={(event) => setQuery(event.target.value)} type="search" enterKeyHint="search" placeholder={lang === "en" ? "Module, class or developer" : "Модуль, класс или автор"} />
+
 </label>
 </section>
 <section className="catalog-head">
 <strong>{query ? (lang === "en" ? "Search results" : "Результаты поиска") : (lang === "en" ? "Recommendations" : "Рекомендации")}</strong>
-<span role="status" aria-live="polite" aria-atomic="true">{loading ? (lang === "en" ? "Searching…" : "Ищем…") : query ? `${results.length} ${lang === "en" ? "unique modules" : "уникальных модулей"}` : catalogReady ? `${shownModules.length} ${lang === "en" ? "unique modules" : "уникальных модулей"}` : ""}</span>
+<span role="status" aria-live="polite">{query && !loading ? displayModules.length : ""}</span>
 </section>{query.trim() && loading ? <section className="module-grid">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skel-card">
 <div className="skel-banner" />
 <div className="skel-line skel-title" />
@@ -303,7 +281,7 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
 <div className="skel-line skel-text" />
 <div className="skel-line skel-text short" />
 </div>)}</section> : catalogReady ? <>
-<section id="vector-results" className="module-grid vector-results">{query.trim() && !results.length ? <div className="vector-search-feedback" role={searchError ? "alert" : "status"}><strong>{searchError ? (lang === "en" ? "Search unavailable" : "Поиск недоступен") : (lang === "en" ? "No modules found" : "Модули не найдены")}</strong><p>{searchError ? (lang === "en" ? "Try again in a moment." : "Попробуйте ещё раз чуть позже.") : (lang === "en" ? "Try another name, class or developer." : "Попробуйте другое название, класс или разработчика.")}</p><button className="logout" onClick={() => searchError ? setSearchRetry(value => value + 1) : setQuery("")}>{searchError ? (lang === "en" ? "Try again" : "Повторить") : (lang === "en" ? "Clear search" : "Очистить поиск")}</button></div> : null}{displayModules.map((module, index) => <ModulePreview key={`${module.name}-${index}`} module={module} lang={lang} />)}</section>{!query.trim() ? (catalogLoading ? <section className="module-grid">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skel-card">
+<section id="vector-results" className="module-grid vector-results">{query.trim() && !results.length ? <div className="vector-search-feedback" role={searchError ? "alert" : "status"}><strong>{searchError ? (lang === "en" ? "Search unavailable" : "Поиск недоступен") : (lang === "en" ? "No modules found" : "Модули не найдены")}</strong><p>{searchError ? (lang === "en" ? "Try again in a moment." : "Попробуйте ещё раз чуть позже.") : (lang === "en" ? "Try another name, class or developer." : "Попробуйте другое название, класс или разработчика.")}</p><button className="logout" onClick={() => searchError ? setSearchRetry(value => value + 1) : setQuery("")}>{searchError ? (lang === "en" ? "Try again" : "Повторить") : (lang === "en" ? "Clear search" : "Очистить поиск")}</button></div> : null}{displayModules.map((module) => <ModulePreview key={module.id || module.source_url} module={module} lang={lang} />)}</section>{!query.trim() ? (catalogLoading ? <section className="module-grid">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skel-card">
 <div className="skel-banner" />
 <div className="skel-line skel-title" />
 <div className="skel-line skel-sub" />
@@ -318,8 +296,8 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
 </div>)}</section>}</> : activeTab === "stats" ? <section className="stats-panel">
 <div className="stats-hero">
 <div className="eyebrow">{lang === "en" ? "Developer leaderboard" : "Рейтинг разработчиков"}</div>
-<h1>{lang === "en" ? "Top Developers" : "Топ разработчиков"}</h1>
-<p>{lang === "en" ? `Based on ${devStats.length} developers · total ${devStats.reduce((s, d) => s + d.likes + d.dislikes, 0)} votes` : `На основе ${devStats.length} разработчиков · всего ${devStats.reduce((s, d) => s + d.likes + d.dislikes, 0)} голосов`}</p>
+<h1>{lang === "en" ? "Statistics" : "Статистика"}</h1>
+<p>{lang === "en" ? "Developer ranking" : "Рейтинг разработчиков"}</p>
 </div>{statsLoading ? <div className="stats-leaderboard">{Array.from({ length: 8 }, (_, i) => <div key={i} className="stats-row">
 <span className="stats-rank" style={{background:"#111",color:"#333"}}>{i+1}</span>
 <span style={{flex:"0 0 clamp(130px,18%,180px)",height:14,borderRadius:6,background:"linear-gradient(90deg,#111 25%,#1a1a1a 50%,#111 75%)",backgroundSize:"200% 100%"}} />
@@ -355,28 +333,21 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
 </section>{userCollections.length > 0 ? <>
 <section className="catalog-head">
 <strong>{lang === "en" ? "My Collections" : "Мои коллекции"}</strong>
-<span>{userCollections.length} {lang === "en" ? "collections" : "коллекций"}</span>
+<span>{userCollections.length}</span>
 </section>
 <section className="collection-grid" style={{marginBottom:28}}>{userCollections.map(c => <CollectionCard key={c.slug} collection={c} lang={lang} />)}</section>
 </> : null}<section className="catalog-head">
 <strong>{lang === "en" ? "Public" : "Публичные"}</strong>
-<span>{pubColReady ? `${pubCollections.length} ${lang === "en" ? "collections" : "коллекций"}` : ""}</span>
+<span>{pubColReady ? pubCollections.length : ""}</span>
 </section>{pubColReady ? <section className="collection-grid">{pubCollections.map(c => <CollectionCard key={c.id} collection={c} lang={lang} />)}</section> : <section className="collection-grid">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton-card">
 <div className="skel-line skel-title" />
 <div className="skel-line skel-text" />
 <div className="skel-line skel-text short" />
-</div>)}</section>}</> : initialUser ? <section className="profile-grid">
-<div className="profile-account"><article className="profile-card"><div className="profile-identity"><UserAvatar user={initialUser} className="profile-avatar" /><div><span className="profile-label">{lang === "en" ? "Profile" : "Профиль"}</span><h1>{initialUser.display_name}</h1></div></div>
-<dl>
-<div>
-<dt>{lang === "en" ? "Username" : "Имя пользователя"}</dt>
-<dd>{initialUser.username ? `@${initialUser.username}` : lang === "en" ? "not set" : "не указан"}</dd>
-</div>
-<div>
-<dt>Telegram ID</dt>
-<dd>{initialUser.telegram_id}</dd>
-</div>
-</dl><ScanQuota quota={securityQuota} lang={lang} loading={quotaLoading} error={quotaError} />{!isInMiniApp && <button className="logout" onMouseDown={(e) => createRipple(e)} onClick={logout}>{lang === "en" ? "Log out" : "Выйти"}</button>}</article>
+</div>)}</section>}</> : initialUser ? <><h1 className="profile-title">{lang === "en" ? "Profile" : "Профиль"}</h1><section className="profile-grid">
+<div className="profile-account"><article className="profile-card">
+<div className="profile-identity"><UserAvatar user={initialUser} size={68} className="profile-avatar"/><div><h2>{initialUser.display_name}</h2><span>{initialUser.username ? "@"+initialUser.username : "Telegram"}</span></div></div>
+<div className="profile-id"><span>Telegram ID</span><button type="button" aria-label={lang==="ru"?"Скопировать Telegram ID":"Copy Telegram ID"} onClick={async()=>{try{await navigator.clipboard.writeText(initialUser.telegram_id);toast.success(lang==="ru"?"ID скопирован":"ID copied")}catch{toast.error(lang==="ru"?"Не удалось скопировать":"Could not copy")}}}>{initialUser.telegram_id}<svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg></button></div>
+{securityQuota && <ScanQuota quota={securityQuota} lang={lang} loading={quotaLoading} error={quotaError} />}</article><Appearance lang={lang}/>
 <article className="github-card">
 <div className="github-card-header">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -395,12 +366,12 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
 <path d="M8 6l-6 6 6 6"/>
 </svg>{lang === "en" ? "Developer Panel" : "Панель разработчика"}</a>
 </> : <div className="github-card-connect">
-<p>{lang === "en" ? "Link your GitHub account to manage your modules" : "Привяжи GitHub аккаунт чтобы управлять модулями"}</p>
+<p>{lang === "en" ? "Link your GitHub account to manage your modules" : "Подключите GitHub для управления модулями."}</p>
 <button className="github-connect-btn" onMouseDown={(e) => createRipple(e)} onClick={handleConnectGithub}>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
 <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
 </svg>{lang === "en" ? "Connect GitHub" : "Привязать GitHub"}</button>
-</div>}</article></div>
+</div>}</article>{!isInMiniApp && <button className="logout" onMouseDown={(e) => createRipple(e)} onClick={logout}>{lang === "en" ? "Log out" : "Выйти"}</button>}</div>
 <div className="profile-activity"><article className="ratings-card">
 <div className="section-title">
 <span>{lang === "en" ? "My ratings" : "Мои оценки"}</span>
@@ -412,12 +383,12 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
 <span className="skel-line skel-text" />
 </span>
 </div>)}</div> : ratings.length ? <div className="profile-list">{ratings.slice(0, profileListLimits.ratings).map((rating) => <a className="rating-row" href={rating.source_url} key={`${rating.module.name}-${rating.action}`}>
-<span className="rating-icon">{rating.action === "like" ? <LikeIcon /> : <DislikeIcon />}</span>
+{rating.module.banner && <ModuleBanner src={rating.module.banner} alt={rating.module.name} className="rating-banner"/>}<span className="rating-icon">{rating.action === "like" ? <LikeIcon /> : <DislikeIcon />}</span>
 <div>
 <strong>{rating.module.name}</strong>
-<small>{rating.module.developer} · {rating.module.class_name}</small>
+<small>{rating.module.developer}{rating.module.class_name ? " · " + rating.module.class_name : ""}</small>
 </div>
-</a>)}</div> : <p className="empty">{lang === "en" ? "You haven't rated modules yet." : "Ты ещё не ставил оценки модулям."}</p>}{ratings.length > 4 ? <button className="profile-expand" onMouseDown={(e) => createRipple(e)} onClick={() => setProfileListLimits(v => ({ ...v, ratings: v.ratings >= ratings.length ? 4 : Math.min(v.ratings + 10, ratings.length) }))}>{profileListLimits.ratings >= ratings.length ? (lang === "en" ? "Show less" : "Свернуть") : (lang === "en" ? `Show ${Math.min(10, ratings.length - profileListLimits.ratings)} more` : `Показать ещё ${Math.min(10, ratings.length - profileListLimits.ratings)}`)}</button> : null}</article>
+</a>)}</div> : <p className="empty">{lang === "en" ? "You haven't rated modules yet." : "Здесь появятся оценённые модули."}</p>}{ratings.length > 4 ? <button className="profile-expand" onMouseDown={(e) => createRipple(e)} onClick={() => setProfileListLimits(v => ({ ...v, ratings: v.ratings >= ratings.length ? 4 : Math.min(v.ratings + 10, ratings.length) }))}>{profileListLimits.ratings >= ratings.length ? (lang === "en" ? "Show less" : "Свернуть") : (lang === "en" ? `Show ${Math.min(10, ratings.length - profileListLimits.ratings)} more` : `Показать ещё ${Math.min(10, ratings.length - profileListLimits.ratings)}`)}</button> : null}</article>
 <article className="ratings-card">
 <div className="section-title">
 <span>{lang === "en" ? "My collections" : "Мои коллекции"}</span>
@@ -433,7 +404,7 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
 <strong>{col.name}</strong>
 <small>{col._count.modules} {lang === "en" ? "modules" : "модулей"} · {col.privacy === "public" ? (lang === "en" ? "public" : "публичная") : col.privacy === "unlisted" ? (lang === "en" ? "unlisted" : "по ссылке") : lang === "en" ? "private" : "приватная"}</small>
 </div>
-</a>)}</div> : <p className="empty">{lang === "en" ? "You have no collections yet." : "У тебя пока нет коллекций."}</p>}{userCollections.length > 4 ? <button className="profile-expand" onMouseDown={(e) => createRipple(e)} onClick={() => setProfileListLimits(v => ({ ...v, collections: v.collections >= userCollections.length ? 4 : Math.min(v.collections + 10, userCollections.length) }))}>{profileListLimits.collections >= userCollections.length ? (lang === "en" ? "Show less" : "Свернуть") : (lang === "en" ? `Show ${Math.min(10, userCollections.length - profileListLimits.collections)} more` : `Показать ещё ${Math.min(10, userCollections.length - profileListLimits.collections)}`)}</button> : null}<button className="logout" style={{ marginTop: 12 }} onMouseDown={(e) => createRipple(e)} onClick={() => setShowCollectionEditor(true)}>{lang === "en" ? "+ New Collection" : "+ Новая коллекция"}</button>
+</a>)}</div> : <p className="empty">{lang === "en" ? "You have no collections yet." : "Коллекций пока нет."}</p>}{userCollections.length > 4 ? <button className="profile-expand" onMouseDown={(e) => createRipple(e)} onClick={() => setProfileListLimits(v => ({ ...v, collections: v.collections >= userCollections.length ? 4 : Math.min(v.collections + 10, userCollections.length) }))}>{profileListLimits.collections >= userCollections.length ? (lang === "en" ? "Show less" : "Свернуть") : (lang === "en" ? `Show ${Math.min(10, userCollections.length - profileListLimits.collections)} more` : `Показать ещё ${Math.min(10, userCollections.length - profileListLimits.collections)}`)}</button> : null}<button className="logout" style={{ marginTop: 12 }} onMouseDown={(e) => createRipple(e)} onClick={() => setShowCollectionEditor(true)}>{lang === "en" ? "+ New Collection" : "+ Новая коллекция"}</button>
 </article>{githubVerified ? <article className="ratings-card">
 <div className="section-title">
 <span>{lang === "en" ? "My modules" : "Мои модули"}</span>
@@ -449,7 +420,7 @@ const loadMoreRef = useRef<HTMLDivElement | null>(null); const tabMounted = useR
 <strong>{m.name}</strong>
 <small>{m.developer} · {m.class_name}</small>
 </div>
-</a>)}</div> : <p className="empty">{lang === "en" ? "No modules found." : "Модули не найдены."}</p>}{githubModules.length > 4 ? <button className="profile-expand" onMouseDown={(e) => createRipple(e)} onClick={() => setProfileListLimits(v => ({ ...v, modules: v.modules >= githubModules.length ? 4 : Math.min(v.modules + 10, githubModules.length) }))}>{profileListLimits.modules >= githubModules.length ? (lang === "en" ? "Show less" : "Свернуть") : (lang === "en" ? `Show ${Math.min(10, githubModules.length - profileListLimits.modules)} more` : `Показать ещё ${Math.min(10, githubModules.length - profileListLimits.modules)}`)}</button> : null}</article> : null}</div></section> : null}
+</a>)}</div> : <p className="empty">{lang === "en" ? "No modules found." : "Модули не найдены."}</p>}{githubModules.length > 4 ? <button className="profile-expand" onMouseDown={(e) => createRipple(e)} onClick={() => setProfileListLimits(v => ({ ...v, modules: v.modules >= githubModules.length ? 4 : Math.min(v.modules + 10, githubModules.length) }))}>{profileListLimits.modules >= githubModules.length ? (lang === "en" ? "Show less" : "Свернуть") : (lang === "en" ? `Show ${Math.min(10, githubModules.length - profileListLimits.modules)} more` : `Показать ещё ${Math.min(10, githubModules.length - profileListLimits.modules)}`)}</button> : null}</article> : null}</div></section></> : null}
 
 <ModalPresence open={showCollectionEditor} onClose={() => setShowCollectionEditor(false)} label={lang === "en" ? "New Collection" : "Новая коллекция"}>
 <div className="login-modal">

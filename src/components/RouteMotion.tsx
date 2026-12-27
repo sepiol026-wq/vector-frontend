@@ -20,7 +20,7 @@ export function RouteMotion() {
       animations.clear();
     };
     const enter = () => {
-      document.querySelectorAll("main:not(.vector-home)").forEach(main => {
+      document.querySelectorAll("main:not(.vector-home):not(.module-shell)").forEach(main => {
         for (const element of main.children) {
           if (seen.has(element) || element.matches("style,script,link,template,nav,header,dialog,[hidden],[role='dialog'],.glass-bar,.parallax-bg")) continue;
           const style = getComputedStyle(element);

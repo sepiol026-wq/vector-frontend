@@ -7,6 +7,8 @@ import { SiteTitle } from "@/components/SiteTitle";
 import { SonnerToaster } from "@/components/SonnerToaster";
 import { RouteMotion } from "@/components/RouteMotion";
 import "@/components/vector-pages.css";
+import "@/components/native.css";
+import "@/components/themes.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const cookieStore = await cookies();
@@ -17,10 +19,14 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const jar=await cookies();
+  const theme=jar.get("vector_theme")?.value==="amoled"?"amoled":"dark";
   return (
-    <html lang="ru" suppressHydrationWarning>
+    <html lang={jar.get("vector_lang")?.value==="en"?"en":"ru"} data-theme={theme} suppressHydrationWarning>
       <head>
+        <meta name="theme-color" content={theme==="amoled"?"#000000":"#101012"}/>
+        <script dangerouslySetInnerHTML={{__html:`try{const t=localStorage.getItem("vector_theme");if(t==="dark"||t==="amoled"){document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]').content=t==="amoled"?"#000000":"#101012"}}catch{}`}}/>
         <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" />
         <link rel="icon" type="image/png" sizes="32x32" href="/icon-192.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />

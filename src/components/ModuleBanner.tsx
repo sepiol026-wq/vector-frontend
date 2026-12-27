@@ -1,7 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
-
-const fallback = "https://raw.githubusercontent.com/sepiol026-wq/GoyModules/refs/heads/main/assets/vec404.png";
+import { useState } from "react";
 
 type Props = {
   src: string | null | undefined;
@@ -10,28 +8,21 @@ type Props = {
 };
 
 export function ModuleBanner({ src, className, alt }: Props) {
-  const [loaded, setLoaded] = useState(false);
-  const [errored, setErrored] = useState(false);
-  const retried = useRef(false);
-
-  const url = src?.trim() || fallback;
-  const displayUrl = errored && !retried.current ? (retried.current = true, fallback) : url;
-
-  function handleError() {
-    if (!retried.current) { retried.current = true; setErrored(true); return; }
-    setErrored(true);
-  }
-
+  const url = src?.trim();
+  const [ready, setReady] = useState("");
+  const [failed, setFailed] = useState("");
+  const loaded = ready === url;
+  if (!url || failed === url) return <span className={`v-monogram ${className ?? ""}`} aria-hidden="true">{alt?.slice(0,2) || "V"}</span>;
   return (
     <span className={`module-banner-wrap ${className ?? ""}`}>
       <img
-        ref={(image) => { if (image?.complete && image.naturalWidth > 0 && !loaded) setLoaded(true); }}
-        src={displayUrl}
+        ref={(image) => { if (image?.complete && image.naturalWidth > 0 && !loaded) setReady(url); }}
+        key={url} src={url}
         alt={alt ?? ""}
         loading="lazy"
         className={`module-banner-img${loaded ? " loaded" : ""}`}
-        onLoad={() => setLoaded(true)}
-        onError={handleError}
+        onLoad={() => setReady(url)}
+        onError={() => setFailed(url)}
       />
       {!loaded ? <span className="module-banner-shim" /> : null}
       <style>{`

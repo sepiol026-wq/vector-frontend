@@ -29,6 +29,7 @@ export function CollectionCard({
         href={`/collections/${collection.slug}`}
         className="collection-card-main"
       >
+        <svg className="folder-icon" aria-hidden="true" width="28" height="26" viewBox="0 0 28 26" fill="none"><path d="M2 7V5a2 2 0 0 1 2-2h6l3 3h11a2 2 0 0 1 2 2v1H2z" fill="#8a8a91"/><rect x="2" y="8" width="24" height="15" rx="3" fill="#dedee1"/></svg>
         <span className="collection-head">
           <strong>{collection.name}</strong>
           <span className={`privacy-badge privacy-${collection.privacy}`}>
@@ -52,13 +53,7 @@ export function CollectionCard({
         <span className="collection-meta">
           <b>
             {collection._count.modules}{" "}
-            {collection._count.modules === 1
-              ? lang === "en"
-                ? "module"
-                : "модуль"
-              : lang === "en"
-                ? "modules"
-                : "модулей"}
+            {lang === "en" ? (collection._count.modules === 1 ? "module" : "modules") : ({one:"модуль",few:"модуля",many:"модулей",other:"модуля"} as Record<string,string>)[new Intl.PluralRules("ru").select(collection._count.modules)]}
           </b>
           {collection.show_author && collection.owner?.telegram_id ? (
             <i style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><UserAvatar size={24} user={{ display_name: collection.owner.display_name ?? `tg:${collection.owner.telegram_id}`, photo_url: collection.owner.photo_url }} />{collection.owner.display_name ?? `tg:${collection.owner.telegram_id}`}{collection.owner.is_official_developer ? <OfficialBadge size={14} /> : null}</i>

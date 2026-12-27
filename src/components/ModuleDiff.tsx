@@ -21,6 +21,8 @@ type Props = {
 
 function sourceLink(owner: string, name: string, opts: { rev?: number | null; diff?: number | null; lang: "ru" | "en" }): string {
   const p = new URLSearchParams();
+  const platform = new URLSearchParams(window.location.search).get("platform");
+  if (platform) p.set("platform",platform);
   if (typeof opts.rev === "number") p.set("rev", String(opts.rev));
   if (typeof opts.diff === "number") p.set("diff", String(opts.diff));
   if (opts.lang === "en") p.set("lang", "en");

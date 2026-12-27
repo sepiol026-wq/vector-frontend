@@ -402,8 +402,7 @@ export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { ow
     <section className="comments-card">
       <div className="comments-title">
         <div>
-          <span>{lang === "en" ? "Comments" : "Комментарии"}</span>
-          <h2>{lang === "en" ? "Live module discussion" : "Живое обсуждение модуля"}</h2>
+          <h2>{lang === "en" ? "Comments" : "Комментарии"}</h2>
         </div>
         <b>{commentCount}</b>
       </div>
@@ -413,7 +412,7 @@ export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { ow
           <textarea
             value={body}
             onChange={(event) => setBody(event.target.value)}
-            placeholder="Оставь отзыв, идею, баг-репорт или спасибо автору…"
+            placeholder={lang==="ru"?"Написать комментарий…":"Write a comment…"}
             maxLength={1800}
           />
           <div className="comment-actions wide">
@@ -431,7 +430,7 @@ export function ModuleComments({ owner, moduleName, canPost, lang = "ru" }: { ow
       )}
 
       {error ? <em className="comment-error">{error}</em> : null}
-      {!loading && !comments.length ? <p className="muted">{lang === "en" ? "Quiet here. Be the first to bring this module to life." : "Пока тихо. Будь первым, кто оживит этот модуль."}</p> : null}
+      {!loading && !comments.length ? <p className="muted">{lang === "en" ? "No comments yet." : "Комментариев пока нет."}</p> : null}
 
       <div className="comment-list">
         {loading
