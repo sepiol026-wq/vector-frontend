@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import {CheckIcon,WarningCircleIcon,WarningIcon,InfoIcon,CircleNotchIcon} from "@phosphor-icons/react";
 import { Toaster } from "sonner";
 
 export function SonnerToaster() {
@@ -58,6 +59,7 @@ export function SonnerToaster() {
   return (
     <Toaster
       theme="dark"
+      icons={{success:<CheckIcon weight="bold"/>,error:<WarningCircleIcon weight="bold"/>,warning:<WarningIcon weight="bold"/>,info:<InfoIcon weight="bold"/>,loading:<CircleNotchIcon weight="bold"/>}}
       position="bottom-center"
       duration={2600}
       expand={false}

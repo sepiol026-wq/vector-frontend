@@ -71,7 +71,9 @@ export type ModuleView = {
   }>;
   user: { id:string; avatar_key?:string; display_name: string; username: string | null; photo_url: string | null } | null;
   ratingSummary: { likes: number; dislikes: number; userAction: "like" | "dislike" | null };
+  securityHash?:string;
   securityCheck: {
+    raw_code_sha256?:string;
     checked: true;
     verdict: "safe" | "suspicious" | "unsafe";
     label: string;

@@ -17,6 +17,7 @@ import { SkeletonBar } from "@/components/Skeleton";
 import { createRipple } from "@/lib/ripple";
 import Sortable from "sortablejs";
 import { toast } from "sonner";
+import {undoNotice} from "@/components/UndoToast";
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, DownloadSimpleIcon, FolderSimpleIcon, GlobeIcon, LinkIcon, LockSimpleIcon, PlusIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 
 type ModuleEntry = {
@@ -51,12 +52,14 @@ type CollectionMeta = {
 };
 
 type NavUser = {
+  avatar_key?:string;
   display_name: string;
   username: string | null;
   photo_url: string | null;
 };
 
 type Props = {
+  viewer:NavUser|null;
   initialMeta: CollectionMeta;
   initialLang?: "ru" | "en";
   initialModules?: ModuleEntry[];
@@ -76,6 +79,7 @@ function readLang(): "ru" | "en" {
 const modulesperpage = 500;
 
 export function CollectionDetailContent({
+  viewer,
   initialMeta,
   initialLang,
   initialModules,
@@ -96,9 +100,6 @@ export function CollectionDetailContent({
 
   const [meta, setMeta] = useState<CollectionMeta>(initialMeta);
   useEffect(() => { setMeta(initialMeta); }, [initialMeta]);
-  const [navUser, setNavUser] = useState<NavUser | null>(null);
-  const [currentUser, setCurrentUser] = useState<string | null>(null);
-
   const [modules, setModules] = useState<ModuleEntry[]>(initialModules ?? []);
   const [modulesTotal, setModulesTotal] = useState(initialTotal ?? meta._count.modules);
   const [modulesPage, setModulesPage] = useState(initialModules ? 1 : 0);
@@ -176,22 +177,7 @@ export function CollectionDetailContent({
     setModulesPage(initialModules ? 1 : 0);
     setLoadingModules(initialModules === undefined);
     if(initialModules===undefined)void loadModulesPage(1);
-    fetch("/api/me", { cache: "no-cache" })
-      .then((r) => r.ok ? r.json() : null)
-      .then((d: any) => {
-        if (d?.user) {
-          setCurrentUser(d.user.id ?? null);
-          if (d.user.display_name) {
-            setNavUser({
-              display_name: d.user.display_name,
-              username: d.user.username ?? null,
-              photo_url: d.user.photo_url ?? null,
-            });
-          }
-        }
-      })
-      .catch(() => {});
-  }, []);
+  }, [initialModules,initialTotal,initialHasMore,initialMeta,loadModulesPage]);
 
   const loadMore = useCallback(() => {
     loadModulesPage(modulesPage + 1, true);
@@ -270,7 +256,7 @@ export function CollectionDetailContent({
     await refreshModules();
   }
 
-  const isOwner = meta.is_owner??(!!currentUser&&meta?.owner_id===currentUser);
+  const isOwner = !!meta.is_owner;
 
   function startEditing() {
     setUpload(undefined);
@@ -318,12 +304,13 @@ export function CollectionDetailContent({
       const r = await fetch(`/api/collections/${encodeURIComponent(slug)}`, { method: "DELETE", cache: "no-cache" });
       if (r.ok) {
         const {undo}=await r.json();
-        toast.success(lang==="en"?"Collection deleted":"Коллекция удалена",{duration:15000,action:{label:lang==="en"?"Undo":"Вернуть",onClick:async()=>{
-          const res=await fetch("/api/collections/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({undo})}).catch(()=>null);
-          if(!res?.ok){toast.error(lang==="en"?"Could not restore":"Не удалось восстановить");return}
+        undoNotice({lang,subject:meta.name,title:lang==="en"?"Collection deleted":"Коллекция удалена",undo:async()=>{
+          const res=await fetch("/api/collections/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({undo})});
+          if(!res.ok)throw Error();
           window.dispatchEvent(new Event("vector-collections"));
           router.push("/collections/"+encodeURIComponent(slug));router.refresh();
-        }}});
+        }});
+        window.dispatchEvent(new Event("vector-collections"));
         setShowDeleteConfirm(false);
         router.push("/search?tab=collections&mine=1");
       } else {
@@ -346,7 +333,18 @@ export function CollectionDetailContent({
         cache: "no-cache",
       });
       if (r.ok) {
-        toast.success(lang === "en" ? "Module removed" : "Модуль убран");
+        const {position}=await r.json();
+        window.dispatchEvent(new Event("vector-collections"));
+        undoNotice({lang,subject:moduleName+" · "+meta.name,title:lang==="en"?"Module removed":"Модуль убран",
+          noticeId:["removed",slug,moduleName,source_owner,platform].join(":"),undo:async()=>{
+            const response=await fetch("/api/collections/"+encodeURIComponent(slug)+"/modules",{
+              method:"POST",headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({module_name:moduleName,platform,source_owner,position})
+            });
+            if(!response.ok&&response.status!==409)throw Error();
+            window.dispatchEvent(new Event("vector-collections"));
+            await refreshModules();
+          }});
       } else {
         toast.error(lang === "en" ? "Failed to remove module" : "Не удалось убрать модуль");
       }
@@ -462,7 +460,7 @@ export function CollectionDetailContent({
   return (
     <>
       <NavBar
-        user={navUser}
+        user={viewer}
         backHref="/?tab=collections"
         tabs={[
           { label: lang === "en" ? "Catalog" : "Каталог", href: "/" },
@@ -709,7 +707,7 @@ export function CollectionDetailContent({
           <button className="modal-close" disabled={deleting} onClick={closeDeleteConfirm} onMouseDown={(e) => createRipple(e)} aria-label={lang === "en" ? "Close" : "Закрыть"} type="button">×</button>
           <div className="collection-kicker"><WarningCircleIcon size={15} weight="fill" /><span>{lang === "en" ? "Danger zone" : "Опасная зона"}</span></div>
           <h2>{lang === "en" ? "Delete collection?" : "Удалить коллекцию?"}</h2>
-          <p>{lang === "en" ? "This action cannot be undone. All modules will be removed from this collection." : "Это действие нельзя отменить. Все модули будут удалены из коллекции."}</p>
+          <p>{lang === "en" ? "You’ll have 15 seconds to restore this collection with its cover and modules." : "У тебя будет 15 секунд, чтобы вернуть коллекцию вместе с обложкой и модулями."}</p>
           <div className="vector-actions">
             <button type="button" className="inline-btn-cancel" disabled={deleting} onClick={closeDeleteConfirm} onMouseDown={(e) => createRipple(e)}>{lang === "en" ? "Cancel" : "Отмена"}</button>
             <button type="button" className="inline-btn-danger" onClick={handleDelete} onMouseDown={(e) => createRipple(e)} disabled={deleting}>{deleting ? <SkeletonBar width={70} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Delete" : "Удалить")}</button>

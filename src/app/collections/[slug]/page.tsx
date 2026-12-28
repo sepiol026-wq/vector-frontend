@@ -19,7 +19,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
   if (!slug || slug.length > 200) notFound();
 
   const [data, lang] = await Promise.all([
-    backend<{ collection: ComponentProps<typeof CollectionDetailContent>["initialMeta"] & {modules:NonNullable<ComponentProps<typeof CollectionDetailContent>["initialModules"]>} }>(`/api/collections/${encodeURIComponent(rawSlug)}`),
+    backend<{ viewer:ComponentProps<typeof CollectionDetailContent>["viewer"];collection: ComponentProps<typeof CollectionDetailContent>["initialMeta"] & {modules:NonNullable<ComponentProps<typeof CollectionDetailContent>["initialModules"]>} }>(`/api/collections/${encodeURIComponent(rawSlug)}`),
     resolveLang(),
   ]);
 
@@ -30,6 +30,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
     <main className="source-shell collection-shell">
       <CollectionDetailContent
         initialMeta={meta}
+        viewer={data.viewer}
         initialLang={lang}
         initialModules={initialModules?.modules}
         initialTotal={initialModules?.total}
