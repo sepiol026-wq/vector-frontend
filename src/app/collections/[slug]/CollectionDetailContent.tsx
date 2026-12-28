@@ -583,7 +583,7 @@ export function CollectionDetailContent({
           <section className="collection-actions">
             <h2>{lang === "en" ? "Modules" : "Модули"} <span>{modulesTotal}</span></h2>
             <div>
-              <InstallAllButton modules={modules.filter(m => m.module != null).map(m => ({ developer: m.module!.source_owner || m.module!.developer, name: m.module!.name, platform: m.module!.platform }))} lang={lang} />
+              <InstallAllButton slug={slug} total={modulesTotal} modules={modules.filter(m => m.module != null).map(m => ({ developer: m.module!.source_owner || m.module!.developer, name: m.module!.name, platform: m.module!.platform }))} lang={lang} />
               <button type="button" onClick={handleDownloadAll} onMouseDown={(e) => createRipple(e)} className="btn-dl-collection" disabled={downloading}>
                 <DownloadSimpleIcon size={16} weight="bold" />
                 {downloading ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : `${lang === "en" ? "Download all" : "Скачать всё"} (${modulesTotal})`}

@@ -6,6 +6,7 @@ import {ModalPresence} from "./ModalPresence";
 import {AuthRequiredModal} from "./AuthRequiredModal";
 import {haptic} from "@/lib/tactile";
 import {json} from "@/lib/catalog";
+import {installMessage, requestInstall} from "@/lib/install-request";
 import type {Lang} from "@/lib/lang";
 
 type Props={owner:string;moduleName:string;platform:string;dlCommand:string;lang:Lang;loggedIn:boolean};
@@ -21,37 +22,26 @@ export function InstallButton({owner,moduleName,platform,dlCommand,lang,loggedIn
     const c=life.current=new AbortController();
     const signal=c.signal;
     setState("pending");
-    try{
-      const data=await json<{request_id:string}>("/api/tg-bot/install",{method:"POST",headers:{"Content-Type":"application/json"},signal,
-        body:JSON.stringify({owner,module_name:moduleName,platform})});
-      for(let i=0;i<(platform==="hotaru"?145:18);i++){
-        await new Promise(resolve=>setTimeout(resolve,i<3?850:i<18?1550:3000));
-        if(signal.aborted)return;
-        const {status,reason,received}=await json<{status:string;reason?:string;received?:boolean}>("/api/tg-bot/install?id="+data.request_id,{signal});
-        if (signal.aborted) return;
-        if (status === "pending") {
-          if (platform === "hotaru" && !received && i >= 22) break;
-          if (received) setState("review");
-          continue;
-        }
-        if (status === "cancelled") {
-          setState("idle");
-          toast(en ? "Installation cancelled" : "Установка отменена");
-          return;
-        }
-        if (status !== "ok") {
-          setState("idle");
-          toast.error(reason || (en ? "Installation failed" : "Не удалось установить модуль"));
-          return;
-        }
-        haptic("success");setState("done");
-        toast.success(en?"Module installed":"Модуль установлен");
-        setTimeout(()=>{if(!signal.aborted)setState("idle")},3500);return;
-      }
-    }catch(error){
-      if(signal.aborted)return;
-      if(error instanceof Error&&error.message==="401"){setState("login");return}
-      if(error instanceof Error&&error.message==="429"){toast.error(en?"Wait a few seconds":"Подожди несколько секунд");setState("idle");return}
+    const result = await requestInstall(
+      { developer: owner, name: moduleName, platform },
+      signal,
+      () => setState("review"),
+    );
+    if (signal.aborted) return;
+    if (result.status === "login") { setState("login"); return; }
+    if (result.status === "ok") {
+      haptic("success");
+      setState("done");
+      toast.success(en ? "Module installed" : "Модуль установлен");
+      setTimeout(() => { if (!signal.aborted) setState("idle"); }, 3500);
+      return;
+    }
+    if (result.status !== "unreachable") {
+      setState("idle");
+      const message = installMessage(result, en);
+      if (result.status === "cancelled" || result.status === "pending") toast(message);
+      else toast.error(message);
+      return;
     }
     setState("help");
     void json<{username:string}>("/api/tg-bot",{signal}).then(d=>setBot(d.username)).catch(()=>{});
