@@ -225,7 +225,7 @@ export function ModuleStage({data,lang,rev,base}:Props){
           <div className="module-code">
             {current&&<div className="past-source"><ClockCounterClockwiseIcon size={19}/>{en?"Archive":"Архив"} · {version(current.version)} · #{rev} <Link href={page+"#module-code"}>{en?"Latest":"К текущей"}</Link></div>}
             {pkg?<HotaruSourceBrowser pkg={pkg} moduleName={m.name} lang={lang} jump={jump} raw={raw} download={download}/>:
-              <CodeBlock code={source} language="python" file={name+".py"} label={m.name} lang={lang} raw={raw} download={download} jump={jump}/>}
+              <CodeBlock code={source} language="python" file={name+extension} label={m.name} lang={lang} raw={raw} download={download} jump={jump}/>}
           </div>:i===2?
           <ModuleDiff data={data} lang={lang} rev={rev} base={base} page={page} api={api} onSource={()=>open(1)}/>:i===3?
           <ModuleSecurityPanel {...props} sourceLength={m.raw_code.length||m.raw_code_size||0} initialCheck={report} initialQuota={data.securityQuota} canCheck={!!user} pkg={pkg} onReport={setReport} onCode={toCode} version={m.version} page={page} historical={!!rev}/>:

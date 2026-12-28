@@ -185,7 +185,7 @@ export function ModuleSecurityPanel({owner,moduleName,platform,lang,canCheck,ini
             const file=pkg?.files.find(f=>f.path===r.source&&f.content!==null);
             const canJump=!!r.line&&r.source!=="bundle"&&(!pkg||!!file);
             return <button key={i} disabled={!canJump} onClick={()=>onCode(r.line!,file?.path)}>
-              <span><b>{r.title}</b>{r.detail&&<small>{r.detail}</small>}{canJump&&<code>{file?.path||moduleName+".py"} · L{r.line}</code>}</span>
+              <span><b>{r.title}</b>{r.detail&&<small>{r.detail}</small>}{canJump&&<code>{file?.path||moduleName+(platform==="hotaru"?".hmod":".py")} · L{r.line}</code>}</span>
               {canJump&&<ArrowRightIcon/>}
             </button>;
           })}
