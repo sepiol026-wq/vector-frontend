@@ -53,10 +53,17 @@ export function InstallAllButton({ modules, lang }: Props) {
       if (!data.request_id) { mark(m.name, "error"); return "error"; }
 
       const om = encodeURIComponent(`${m.developer}|${m.name}`);
-      for (let i = 0; i < 14; i++) {
-        await new Promise(res => setTimeout(res, 1500));
+      for (let i = 0; i < (m.platform === "hotaru" ? 142 : 14); i++) {
+        await new Promise(res => setTimeout(res, i < 14 ? 1500 : 3000));
+        if (abortRef.current) return "skipped";
         const s = await fetch(`/api/tg-bot/install?id=${data.request_id}&om=${om}`);
         const st = await s.json();
+        if (m.platform === "hotaru" && !st.received && st.status === "pending" && i >= 19) break;
+        if (st.status === "cancelled" || st.status === "banned") {
+          mark(m.name, "error");
+          abortRef.current = true;
+          return "error";
+        }
         if (st.status === "ok" || st.status === "error") {
           mark(m.name, st.status);
           return st.status;
@@ -75,7 +82,11 @@ export function InstallAllButton({ modules, lang }: Props) {
     setRunning(true);
     setResults(modules.map(m => ({ name: m.name, status: "idle" })));
     abortRef.current = false;
-    const statuses = await Promise.all(modules.map(m => installOne(m)));
+    const statuses = [];
+    for (const item of modules) {
+      if (abortRef.current) break;
+      statuses.push(await installOne(item));
+    }
     setRunning(false);
     const ok = statuses.filter(s => s === "ok").length;
     const err = statuses.filter(s => s === "error").length;
@@ -91,7 +102,9 @@ export function InstallAllButton({ modules, lang }: Props) {
   const done = results.filter(r => r.status === "ok").length;
   const failed = results.filter(r => r.status === "error").length;
 
-  const dlCommand = `dlm https://www.0xvector.lol/modules/sepiol026-wq/Vector/source`;
+  const dlCommand = modules.every(m => m.platform === "hotaru")
+    ? ".ld https://raw.githubusercontent.com/sepiol026-wq/GoyModules/main/vector.hmod"
+    : "dlm https://www.0xvector.lol/modules/sepiol026-wq/Vector/source";
 
   async function copyDl() {
     try {
