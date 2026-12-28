@@ -1,5 +1,25 @@
-.liquid{position:absolute;z-index:0;left:0;pointer-events:none;border-radius:32px;transition:width .34s cubic-bezier(.2,.8,.2,1);overflow:clip;
-  background:linear-gradient(155deg,rgba(255,255,255,.21),rgba(211,240,255,.08));
-  box-shadow:inset 0 1px 2px rgb(255 255 255 / .26),inset 0 -1px 2px rgb(255 255 255 / .13),0 3px 12px rgb(0 0 0/.12)}
+.liquid{position:absolute;z-index:0;left:0;pointer-events:none;border-radius:32px;overflow:clip;
+  background:linear-gradient(150deg,#ffffff36,#d5faff13 54%,#edffff22),rgb(var(--accent-rgb)/.045);
+  box-shadow:inset 0 1px 1.5px #fff5,inset 0 -1px 1px #fff2,0 2px 6px #04111b20}
+.liquid:after{content:"";position:absolute;inset:1px 14% auto;height:1px;background:linear-gradient(90deg,transparent,#ffffff5e,transparent)}
 .liquid[hidden]{display:none}
-@media(prefers-reduced-motion:reduce){.liquid{transition:none!important;transform:translateX(var(--still))!important}}
+.verified-mark{flex:none;display:inline-block;vertical-align:-.17em;overflow:visible}
+
+:is(.v-dock,.section-tabs,.feed-orders,.dev-ranges,.compare-mode):has(>.liquid){touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+:is(.v-dock,.section-tabs,.feed-orders,.dev-ranges,.compare-mode):has(>.liquid)>:is(a,button){touch-action:pan-y pinch-zoom;-webkit-user-drag:none}
+.liquid{isolation:isolate;overflow:hidden;background:linear-gradient(155deg,#fdffff27,#d9f9ff07 51%,#e0ffff19);box-shadow:inset 0 1px 1.5px #fff5,inset 0 -1px 1px #fff2,0 3px 8px #0001}
+.lens-mirror{display:none;pointer-events:none;position:absolute;inset:auto;left:0;transform-origin:0 50%;color:var(--ink)}
+.lens-label{position:absolute;display:flex;align-items:center;justify-content:center;line-height:1.15;white-space:nowrap;font-style:normal;text-shadow:0 1px 3px #0003}
+.lens-label:after{content:attr(data-label)}
+.lens-label svg{color:var(--accent);flex:none}
+[data-drag-lens]>.liquid{z-index:7!important;will-change:transform;overflow:hidden;isolation:isolate;backdrop-filter:saturate(180%) blur(5px);-webkit-backdrop-filter:saturate(180%) blur(5px);background:radial-gradient(ellipse at 60% -80%,#fff5,transparent 71%),linear-gradient(147deg,#ddffff24,#bbe4ff08 42%,#9bf6d919);box-shadow:inset 0 1px 1px #ffffffe0,inset 1px -1px 2px #cfffff88,inset 0 0 6px #b4e6f638,0 4px 15px #0003,0 0 0 1px #fcffff24}
+[data-drag-lens]>.liquid>.lens-mirror{display:block;will-change:transform}
+[data-drag-lens]>.liquid:after{inset:0;height:100%;border-radius:inherit;background:linear-gradient(116deg,#ffffff22,transparent 28% 78%,#c9ffff30)}
+[data-drag-lens]>.liquid>.v-optic{opacity:.68}
+html[data-glass=solid] [data-drag-lens]>.liquid{background:var(--surface);backdrop-filter:none}
+html[data-glass=solid] [data-drag-lens]>.liquid>.lens-mirror{display:block!important}
+html[data-glass=auto] .v-header .v-dock{background:linear-gradient(120deg,#ffffff0d,#e6f4ff03),color-mix(in srgb,var(--surface) 44%,transparent)}
+html[data-glass=auto] .v-dock>.liquid{background:linear-gradient(157deg,#ffffff21,#d3fcff06 55%,#ddffff17)}
+[data-drag-lens] :is(button,a,svg){transition:none!important;transform:none!important}
+[data-drag-lens]>.liquid:has(.lens-mirror){background:linear-gradient(130deg,#d9ffff24,#e5ffff07 52%,#efffff1c);-webkit-backdrop-filter:none;backdrop-filter:none}
+@supports (-webkit-touch-callout:none){html[data-glass=auto] .v-header .v-dock:has(>.v-optic>div){background:color-mix(in srgb,var(--surface) 72%,transparent);-webkit-backdrop-filter:blur(11px) saturate(165%);backdrop-filter:blur(11px) saturate(165%)}}

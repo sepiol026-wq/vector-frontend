@@ -143,9 +143,7 @@ function startGithubAuth(href:string,app:TelegramApp,event:MouseEvent){
   const url=new URL(href,location.href);
   url.searchParams.set("format","json");
   const fallback=()=>{
-    if(app.openLink)app.openLink(href,{try_instant_view:false});
-    else if(app.openUrl)app.openUrl(href);
-    else window.open(href,"_blank","noopener,noreferrer");
+    window.dispatchEvent(new Event("vector-github-error"));
   };
   void fetch(url.pathname+url.search,{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}})
     .then(async response=>{
@@ -209,11 +207,14 @@ function listenToMobile(){
     const keyboard=Boolean(active&&Math.max(tall,innerHeight,telegram()?.viewportStableHeight??0)-height>120);
     root.toggleAttribute("data-keyboard",keyboard);
     root.style.setProperty("--screen-height",Math.round(height)+"px");
+    const inset=keyboard?Math.max(0,innerHeight-height-(viewport?.offsetTop??0)):0;
+    root.style.setProperty("--keyboard-inset",Math.round(inset)+"px");
   };
   const change=()=>{clearTimeout(timer);timer=window.setTimeout(sync,80)};
   const select=(e:Event)=>{if((e.target as Element)?.matches("select,input[type=radio]"))haptic("select")};
   sync();
   viewport?.addEventListener("resize",sync);
+  viewport?.addEventListener("scroll",sync);
   window.addEventListener("resize",sync);
   document.addEventListener("focusin",change);
   document.addEventListener("focusout",change);
@@ -222,6 +223,7 @@ function listenToMobile(){
   return ()=>{
     clearTimeout(timer);
     viewport?.removeEventListener("resize",sync);
+    viewport?.removeEventListener("scroll",sync);
     window.removeEventListener("resize",sync);
     document.removeEventListener("focusin",change);
     document.removeEventListener("focusout",change);
@@ -250,7 +252,8 @@ function attach(app:TelegramApp,backToPage:()=>void){
   const nav=()=>{
     const modal=document.querySelector("dialog[open]");
     const home=location.pathname==="/"||location.pathname==="/search"||location.pathname==="/login";
-    const nested=new URLSearchParams(location.search).has("tab");
+    const params=new URLSearchParams(location.search);
+    const nested=!!(params.get("tab")||params.get("q")||params.get("tag")||document.querySelector("[data-back-active]"));
     if(!home||modal||nested)app.BackButton?.show();
     else app.BackButton?.hide();
     if(supported(app,"7.7")&&swipesLocked!==!!modal){
@@ -270,7 +273,10 @@ function attach(app:TelegramApp,backToPage:()=>void){
   };
   const events=["safeAreaChanged","contentSafeAreaChanged","viewportChanged","fullscreenChanged","fullscreenFailed","activated"];
   events.forEach(event=>app.onEvent?.(event,sync));
-  if(supported(app,"6.1"))app.BackButton?.onClick(go);
+  if(supported(app,"6.1")&&app.BackButton){
+    app.BackButton.onClick(go);
+    root.dataset.nativeBack="true";
+  }
   const resume=()=>{ if(document.visibilityState!=="hidden") sync(); };
   window.addEventListener("vector-navigation",nav);
   window.addEventListener("popstate",nav);
@@ -293,6 +299,7 @@ function attach(app:TelegramApp,backToPage:()=>void){
     window.removeEventListener("pageshow",resume);
     window.removeEventListener("focus",resume);
     document.removeEventListener("visibilitychange",resume);
+    delete root.dataset.nativeBack;
     if(supported(app,"6.1"))app.BackButton?.offClick(go);
     if(swipesLocked)optional(()=>app.enableVerticalSwipes?.());
   };

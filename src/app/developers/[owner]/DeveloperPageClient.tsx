@@ -5,10 +5,12 @@ import Link from "next/link";
 import { CatalogCard } from "@/components/CatalogCard";
 import { UserAvatar } from "@/components/UserAvatar";
 import { TagLink } from "@/components/TagLink";
-import { OfficialBadge, OFFICIAL_BADGE_CSS } from "@/components/OfficialBadge";
+import { OfficialBadge } from "@/components/OfficialBadge";
 import { LikeIcon, DislikeIcon } from "@/components/RatingIcons";
 import { parseTags } from "@/lib/tags";
 import { createRipple } from "@/lib/ripple";
+import { telegramProfileUrl } from "@/lib/telegram-links";
+import { ArrowSquareOutIcon, TelegramLogoIcon } from "@phosphor-icons/react";
 
 type DevModule = {
   platform:"hotaru"|"heroku";
@@ -31,6 +33,7 @@ type DevComment = {
   created_at: string;
   author_name: string;
   author_username: string | null;
+  author_telegram_id?: string | null;
   author_photo_url: string | null;
   is_official_developer?: boolean;
   module_name: string;
@@ -107,7 +110,7 @@ export function DeveloperPageClient(props: Props) {
   const modulesExpanded = modulesLimit >= modules.length;
   const commentsExpanded = commentsLimit >= comments.length;
 
-  const avatarUrl = `https://github.com/${encodeURIComponent(owner)}.png?size=164`;
+  const avatarUrl = `/api/photo/github/${encodeURIComponent(owner.toLowerCase())}`;
 
   return (
     <main className="developer-shell">
@@ -159,14 +162,20 @@ export function DeveloperPageClient(props: Props) {
           <section className="dp-section">
             <h2 className="dp-section-title">{t.popularComments}</h2>
             <div className="dp-comment-list">
-              {visibleComments.map((comment) => (
+              {visibleComments.map((comment) => {
+                const telegramUrl = telegramProfileUrl(comment.author_username, comment.author_telegram_id);
+                const authorName = comment.author_name || (lang === "en" ? "User" : "Пользователь");
+                const telegramLabel = lang === "en" ? `Open ${authorName} in Telegram` : `Открыть ${authorName} в Telegram`;
+                const avatar = <UserAvatar className="dp-comment-avatar" user={{ display_name: comment.author_name, photo_url: comment.author_photo_url, telegram_id: comment.author_telegram_id ?? undefined }} />;
+                return (
                 <article key={comment.id} className="dp-comment-card">
                   <div className="dp-comment-head">
-                    <UserAvatar className="dp-comment-avatar" user={{ display_name: comment.author_name, photo_url: comment.author_photo_url }} />
+                    {telegramUrl ? <a className="dp-comment-avatar-link" href={telegramUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label={telegramLabel} title={telegramLabel}>{avatar}</a> : avatar}
                     <div className="dp-comment-head-text">
-                      <strong>{comment.author_name || (lang === "en" ? "User" : "Пользователь")}{comment.is_official_developer ? <OfficialBadge size={14} title={t.officialDeveloper} /> : null}</strong>
+                      <strong>{telegramUrl ? <a className="dp-comment-author-link" href={telegramUrl} target="_blank" rel="noopener noreferrer nofollow" title={telegramLabel}>{authorName}<ArrowSquareOutIcon size={12} aria-hidden="true" /></a> : authorName}{comment.is_official_developer ? <OfficialBadge size={14} title={t.officialDeveloper} /> : null}</strong>
                       <small>
-                        {comment.author_username ? `@${comment.author_username} · ` : ""}
+                        {comment.author_username ? (telegramUrl ? <a className="dp-comment-username-link" href={telegramUrl} target="_blank" rel="noopener noreferrer nofollow" title={telegramLabel}><TelegramLogoIcon size={12} weight="fill" aria-hidden="true" />@{comment.author_username}</a> : `@${comment.author_username}`) : null}
+                        {comment.author_username ? " · " : ""}
                         {formatDate(comment.created_at, lang)}
                       </small>
                     </div>
@@ -176,7 +185,8 @@ export function DeveloperPageClient(props: Props) {
                     {comment.module_name} · <code>{comment.module_class_name}</code>
                   </Link>
                 </article>
-              ))}
+                );
+              })}
             </div>
             {comments.length > commentsstart ? (
               <div className="dp-expand-wrap">
@@ -285,7 +295,7 @@ export function DeveloperPageClient(props: Props) {
           .dp-module-grid { grid-template-columns: 1fr; }
           .dp-name { font-size: clamp(28px, 9vw, 40px); }
         }
-        ${OFFICIAL_BADGE_CSS}
+
       `}</style>
     </main>
   );

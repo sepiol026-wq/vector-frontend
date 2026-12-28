@@ -21,8 +21,8 @@
   --ease:cubic-bezier(.2,.8,.2,1);
   --button-radius:999px;
 }
-:root[data-scene=luna]{--accent:#d2beff;--accent-rgb:210 190 255;--tint:#211b32;--canvas:#0a0910;--surface:#181620}
-:root[data-scene=dune]{--accent:#ffc58c;--accent-rgb:255 197 140;--tint:#302116;--canvas:#0e0a09;--surface:#1a1716}
+html[data-accent=auto][data-scene=luna]{--accent:#d2beff;--accent-rgb:210 190 255;--tint:#211b32;--canvas:#0a0910;--surface:#181620}
+html[data-accent=auto][data-scene=dune]{--accent:#ffc58c;--accent-rgb:255 197 140;--tint:#302116;--canvas:#0e0a09;--surface:#1a1716}
 :root[data-theme=amoled]{--canvas:#000;--surface:#0b0c0e}
 html[data-theme], html[data-theme] body{min-height:100dvh;background:var(--canvas);color:var(--ink);font-family:var(--font);margin:0;line-height:1.45;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 html,body{overflow-x:clip;overscroll-behavior-x:none;touch-action:manipulation}
@@ -156,3 +156,27 @@ html[data-keyboard] .v-dock,html[data-keyboard] .scroll-top{visibility:hidden;po
 html[data-keyboard] dialog.vector-modal-presence{height:var(--screen-height,100dvh);bottom:auto;padding-bottom:10px}
 html[data-miniapp] .welcome{--page:min(calc(100% - (var(--gutter) + var(--safe-x))*2),1700px)}
 @media(max-width:860px){html[data-miniapp] .v-dock{width:min(calc(100% - 24px - var(--safe-x)*2),460px);bottom:calc(8px + var(--safe-bottom))}}
+:root[data-native-back=true] [data-page-back]{display:none!important}
+.entry-alternatives{display:flex;align-items:center;gap:14px;margin-top:8px;justify-content:center}
+.entry-alternatives :is(a,button){display:inline-flex;align-items:center;gap:8px;font-size:14px;color:#d1dce0;font-weight:650;min-height:44px;transition:color .18s}
+.entry-alternatives a:hover{color:var(--accent)}
+.entry-alternatives :first-child:not(svg)::after{content:"";height:14px;width:1px;background:#d1dce044;margin-left:6px}
+.native-sign{display:grid;justify-items:center;gap:14px;text-align:center;padding:8px 0}
+.native-sign svg,.native-sign strong,.qr-card strong,.signin-row~.v-feedback strong{color:var(--accent)}
+.native-sign p{max-width:36ch;line-height:1.55;color:var(--muted)}
+.native-sign strong,.qr-card strong{font:700 28px/1.6 var(--font);letter-spacing:.24em}
+.native-sign .v-action{width:100%}
+.sign-in .v-feedback{max-width:40ch;line-height:1.6}
+/* Avoid a live filter per item in a scrolling layer. Keep refraction on the main controls. */
+@media(max-width:860px),(pointer:coarse){
+ html[data-glass=auto] .v-dock{background:linear-gradient(120deg,#ffffff14,#e6f4ff06),color-mix(in srgb,var(--surface) 69%,transparent);transform:translateZ(0)}
+ html[data-glass=auto] :is(.v-tools>.v-glass,.tile .platform-label,.tile .save-mini,.tiles .tile,.workspace .ranking,.account-grid .v-pane,.feed-orders,.workspace .space-hero,.suggestion,.folder-tile){-webkit-backdrop-filter:none;backdrop-filter:none}
+ html[data-glass=auto] .tile :is(.platform-label,.save-mini){background:linear-gradient(120deg,#ffffff10,transparent),#081319e3}
+ html[data-glass=auto] .account-grid .v-pane,html[data-glass=auto] .workspace .ranking{background:color-mix(in srgb,var(--surface) 95%,transparent)}
+ html[data-glass=auto] :is(.v-dock,.workspace .query):has(>.v-optic>div){backdrop-filter:none;-webkit-backdrop-filter:none}
+ html[data-glass=auto] .space-hero{background:linear-gradient(110deg,var(--surface),rgb(var(--accent-rgb)/.12)),#09161bd6}
+ .tiles>.tile,.ranking>.ranking-row{contain:layout style}
+ .tiles>.tile .cover.is-loading{animation:none}
+ .v-dock .v-tab{transition:color .12s}
+ .v-header .v-dock:has(.mobile-profile) .v-tab{font-size:11px}
+}

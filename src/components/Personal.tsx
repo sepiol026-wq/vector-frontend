@@ -1,19 +1,24 @@
 "use client";
+import {saveCollection} from "./CollectionCover";
+import {OfficialBadge} from "./OfficialBadge";
 import Link from "next/link";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   ArrowRightIcon, ArrowsClockwiseIcon, CheckCircleIcon, CodeIcon, CopyIcon,
-  FolderSimpleIcon, GithubLogoIcon, GlobeIcon, MagnifyingGlassIcon, PlusIcon, SealCheckIcon,
+  FolderSimpleIcon, GithubLogoIcon, GlobeIcon, MagnifyingGlassIcon, PlusIcon,
   SignOutIcon, ThumbsDownIcon, ThumbsUpIcon, XIcon
 } from "@phosphor-icons/react";
+import { TelegramLogoIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { json, pathFor, platformLabel, prettyName, type Collection, type CollectionInput, type Profile, type Tab } from "@/lib/catalog";
+import { json, pathFor, platformLabel, prettyName, type Developer, type Collection, type CollectionInput, type Profile, type Tab } from "@/lib/catalog";
 import type { Lang } from "@/lib/lang";
 import { CollectionCard } from "./CollectionCard";
 import { CollectionEditor } from "./CollectionEditor";
+import { Tune } from "./Studio";
 import { ScenePicker } from "./Scenes";
 import { Appearance } from "./Appearance";
-import { UserAvatar } from "./UserAvatar";
+import { RepositorySubmit } from "./RepositorySubmit";
+import { UserAvatar,authorAvatar } from "./UserAvatar";
 import { ModuleBanner } from "./ModuleBanner";
 import { ScanQuota } from "./ScanQuota";
 import { Liquid } from "./Liquid";
@@ -21,12 +26,10 @@ import { ModalPresence } from "./ModalPresence";
 import { NativeSettings } from "./NativeSettings";
 import { isMiniApp } from "./MiniAppAuth";
 
-type Developer={
-  author:string;display_name:string;module_count:number;likes:number;dislikes:number;is_official_developer:boolean;
-};
 type Props={
-  tab:Exclude<Tab,"search">;lang:Lang;profile:Profile;onProfile:(value:Profile)=>void;
+  active:boolean;tab:Exclude<Tab,"search">;lang:Lang;profile:Profile;onProfile:(value:Profile)=>void;
   onSearch:()=>void;onLibrary:()=>void;
+  library:Collection[]|null;setLibrary:(value:Collection[])=>void;ranking:Developer[]|null;
 };
 
 function Failure({lang,retry}:{lang:Lang;retry:()=>void}) {
@@ -36,49 +39,70 @@ function Failure({lang,retry}:{lang:Lang;retry:()=>void}) {
   </div>;
 }
 
-function Library({lang,onSearch}:Pick<Props,"lang"|"onSearch">) {
+function Library({lang,onSearch,library,setLibrary,active}:Props) {
   const en=lang==="en";
   const [mine,setMine]=useState(true);
   const [open,setOpen]=useState(false);
-  const [items,setItems]=useState<Collection[]|null>(null);
+  const [items,setItems]=useState<Collection[]|null>(library);
   const [error,setError]=useState(false);
   const [page,setPage]=useState(1);
   const [more,setMore]=useState(false);
   const [busy,setBusy]=useState(false);
   const [refresh,setRefresh]=useState(0);
+  const fresh=useRef({key:"",at:0});
   const again=()=>setRefresh(x=>x+1);
   useEffect(()=>{
+    const update=()=>{if(!document.hidden&&Date.now()-fresh.current.at>3500)again()};
     window.addEventListener("vector-collections",again);
-    return ()=>window.removeEventListener("vector-collections",again);
+    document.addEventListener("visibilitychange",update);
+    window.addEventListener("pageshow",update);
+    window.addEventListener("focus",update);
+    return ()=>{
+      window.removeEventListener("vector-collections",again);
+      document.removeEventListener("visibilitychange",update);
+      window.removeEventListener("pageshow",update);
+      window.removeEventListener("focus",update);
+    };
   },[]);
   useEffect(()=>{
+    if(!active)return;
+    const key=[mine,page,refresh].join("/");
+    if(fresh.current.key===key&&Date.now()-fresh.current.at<25_000)return;
     const controller=new AbortController();
     setBusy(true);
     setError(false);
     json<{collections:Collection[]}>(mine?"/api/collections/user/me":"/api/collections?limit=30&page="+page,{signal:controller.signal})
       .then(({collections})=>{
         if(controller.signal.aborted)return;
+        fresh.current={key,at:Date.now()};
+        if(mine)setLibrary(collections);
         setItems(old=>page===1?collections:Array.from(new Map([...(old??[]),...collections].map(c=>[c.slug,c])).values()));
         setMore(!mine&&collections.length===30);
       }).catch(()=>{if(!controller.signal.aborted)setError(true)})
       .finally(()=>{if(!controller.signal.aborted)setBusy(false)});
     return ()=>controller.abort();
-  },[mine,page,refresh]);
+  },[mine,page,refresh,setLibrary,active]);
   function choose(next:boolean){
     if(mine===next)return;
-    setMine(next);setPage(1);setItems(null);setMore(false);
+    fresh.current.at=0;setMine(next);setPage(1);setItems(next?library:null);setMore(false);
   }
   async function create(data:CollectionInput) {
-    await json("/api/collections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
-      .catch(()=>{throw new Error(en?"Could not create collection":"Не удалось создать коллекцию")});
+    const collection=await saveCollection(data,lang);
     choose(true);
+    const next=[{...collection,_count:{modules:0},description:data.description,show_author:data.show_author},...(library??[]).filter(c=>c.slug!==collection.slug)];
+    setLibrary(next);
+    setItems(next);
     setOpen(false);
     toast.success(en?"Collection created":"Коллекция создана");
     window.dispatchEvent(new Event("vector-collections"));
   }
   const heading=en?"New collection":"Новая коллекция";
   return <>
-    <div className="personal-title"><h1>{en?"Collections":"Коллекции"}</h1></div>
+    <div className="personal-title space-hero">
+      <div><h1>{en?"Collections":"Коллекции"}</h1>
+      <p>{en?"Your sets of modules for every task":"Твои наборы модулей под разные задачи"}</p></div>
+      <img className="space-art" width="172" height="172" alt="" src="/scenes/library.webp" fetchPriority="high"/>
+    </div>
     <div className="feed-head library-head">
       <div className="feed-orders">
         <Liquid index={mine?0:1}/>
@@ -102,9 +126,9 @@ function Library({lang,onSearch}:Pick<Props,"lang"|"onSearch">) {
   </>;
 }
 
-function Ranking({lang}:{lang:Lang}) {
+function Ranking({lang,initial}:{lang:Lang;initial:Developer[]|null}) {
   const en=lang==="en";
-  const [data,setData]=useState<Developer[]|null>(null);
+  const [data,setData]=useState<Developer[]|null>(initial);
   const [filter,setFilter]=useState("");
   const [error,setError]=useState(false);
   const [refresh,setRefresh]=useState(0);
@@ -113,10 +137,11 @@ function Ranking({lang}:{lang:Lang}) {
   useEffect(()=>{
     const controller=new AbortController();
     setError(false);
+    if(initial&&!refresh)return;
     json<Developer[]>("/api/devstats",{signal:controller.signal}).then(setData)
       .catch(()=>{if(!controller.signal.aborted)setError(true)});
     return ()=>controller.abort();
-  },[refresh]);
+  },[refresh,initial]);
   const ranking=useMemo(()=>{
     const sorted=(data??[]).slice().sort((a,b)=>{
       const mod=b.module_count-a.module_count;
@@ -130,10 +155,10 @@ function Ranking({lang}:{lang:Lang}) {
   const count=data?.reduce((acc,d)=>acc+d.module_count,0);
   const searchLabel=en?"Find an author":"Найти автора";
   return <>
-    <div className="personal-title">
-      <h1>{en?"Developer stats":"Статистика авторов"}</h1>
+    <div className="personal-title space-hero"><div>
+      <h1>{en?"Authors":"Авторы"}</h1>
       {data&&<p>{en?"Authors":"Авторов"} · {data.length} <span/>{en?"Modules":"Модулей"} · {count?.toLocaleString(en?"en-US":"ru-RU")}</p>}
-    </div>
+    </div><img className="space-art" alt="" width="172" height="172" src="/scenes/ranking.webp" fetchPriority="high"/></div>
     <div className="feed-head ranking-head">
       <div className="feed-orders">
         <Liquid index={byModules?1:0}/>
@@ -150,8 +175,8 @@ function Ranking({lang}:{lang:Lang}) {
           const name=d.display_name||d.author;
           return <Link className="ranking-row" href={"/developers/"+encodeURIComponent(d.author)} prefetch={false} key={d.author}>
             <span className="rank" data-place={d.rank}>{d.rank}</span>
-            <span className="rank-who"><UserAvatar size={38} user={{display_name:name.replace(/^@/,"")}}/>
-              <span><b>{name}</b><small>{d.author}</small></span>{d.is_official_developer&&<SealCheckIcon size={17} weight="fill"/>}
+            <span className="rank-who"><UserAvatar size={38} lazy user={authorAvatar(d.author,name,d.profile)}/>
+              <span><b>{name}</b><small>{d.author}</small></span>{d.is_official_developer&&<OfficialBadge size={17} title={lang==="ru"?"Подтверждённый автор":"Verified author"}/>}
             </span>
             <span>{d.module_count}</span>
             <span className="rank-votes"><span><ThumbsUpIcon size={17}/>{d.likes}</span><span><ThumbsDownIcon size={17}/>{d.dislikes}</span></span>
@@ -163,9 +188,9 @@ function Ranking({lang}:{lang:Lang}) {
   </>;
 }
 
-function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
+function Account({lang,profile,onProfile,onSearch,onLibrary,active:visibleTab}:Props){
   const en=lang==="en";
-  const [confirm,setConfirm]=useState<"logout"|"github"|null>(null);
+  const [confirm,setConfirm]=useState<"logout"|"github"|"telegram"|null>(null);
   const [busy,setBusy]=useState(false);
   const [mini,setMini]=useState(false);
   const {user,ratings}=profile;
@@ -176,10 +201,12 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
     return ()=>window.removeEventListener("vector-native",sync);
   },[]);
   useEffect(()=>{
+    if(!visibleTab)return;
     let active=true;
-    let pending=false;
+    let pending=false,last=0;
     const refresh=()=>{
-      if(pending||document.visibilityState==="hidden")return;
+      if(pending||document.visibilityState==="hidden"||Date.now()-last<7000)return;
+      last=Date.now();
       pending=true;
       json<Profile>("/api/me").then(next=>{if(active)onProfile(next)}).catch(()=>{})
         .finally(()=>{pending=false});
@@ -187,14 +214,27 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
     const visible=()=>{if(document.visibilityState==="visible")refresh()};
     document.addEventListener("visibilitychange",visible);
     window.addEventListener("focus",refresh);
-    window.addEventListener("vector-native",refresh);
+
     return ()=>{
       active=false;
       document.removeEventListener("visibilitychange",visible);
       window.removeEventListener("focus",refresh);
-      window.removeEventListener("vector-native",refresh);
+
     };
-  },[onProfile]);
+  },[onProfile,visibleTab]);
+  const [syncing,setSyncing]=useState(false);
+  async function syncPhoto(){
+    setSyncing(true);
+    try{
+      const data=await json<{updated:boolean;user:Profile["user"]}>("/api/me/photo",{method:"POST"});
+      const next={...profile,user:{...user,...data.user}};
+      onProfile(next);
+      window.dispatchEvent(new CustomEvent("vector-profile-updated",{detail:next}));
+      if(data.updated)toast.success(en?"Profile synced with Telegram":"Профиль обновлён из Telegram");
+      else toast.info(en?"Telegram did not return a profile":"Telegram не вернул данные профиля");
+    }catch{toast.error(en?"Try again later":"Попробуй ещё раз позже")}
+    finally{setSyncing(false)}
+  }
   async function copy(){
     try{await navigator.clipboard.writeText(user.telegram_id);toast.success(en?"ID copied":"ID скопирован")}
     catch{toast.error(en?"Could not copy ID":"Не удалось скопировать ID")}
@@ -207,22 +247,24 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
         if(!res.ok)throw new Error();
         location.replace("/login");
       }else{
-        await json("/api/auth/github",{method:"DELETE"});
+        await json(confirm==="telegram"?"/api/auth/telegram/native":"/api/auth/github",{method:"DELETE"});
         onProfile(await json<Profile>("/api/me"));
-        toast.success(en?"GitHub unlinked":"GitHub отвязан");
+        toast.success(confirm==="telegram"?(en?"Browser sign-in disconnected":"Вход через браузер отключён"):(en?"GitHub unlinked":"GitHub отвязан"));
       }
       setConfirm(null);
     }catch{toast.error(en?"Try again later":"Попробуй ещё раз позже")}
     finally{setBusy(false)}
   }
-  const modalTitle=confirm==="github"?(en?"Unlink GitHub?":"Отвязать GitHub?"):(en?"Log out?":"Выйти из аккаунта?");
+  const modalTitle=confirm==="telegram"?(en?"Disconnect browser sign-in?":"Отключить вход через браузер?"):confirm==="github"?(en?"Unlink GitHub?":"Отвязать GitHub?"):(en?"Log out?":"Выйти из аккаунта?");
   return <>
-    <div className="personal-title"><h1>{en?"Profile":"Профиль"}</h1></div>
+    <div className="personal-title profile-heading"><h1>{en?"Profile":"Профиль"}</h1></div>
     <div className="account-grid">
       <div className="account-settings">
         <section className="v-pane">
           <div className="account-identity">
-            <UserAvatar size={66} user={user} className="v-avatar"/>
+            <button className="sync-avatar" type="button" onClick={()=>void syncPhoto()} disabled={syncing} aria-label={en?"Update photo from Telegram":"Обновить фото из Telegram"} title={en?"Sync with Telegram":"Обновить из Telegram"}>
+              <UserAvatar size={66} user={user} className="v-avatar"/><i><ArrowsClockwiseIcon size={15}/></i>
+            </button>
             <div><h2>{user.display_name}</h2><p>{user.username?"@"+user.username:"Telegram"}</p></div>
           </div>
           <div className="account-id">Telegram ID<button onClick={()=>void copy()}>{user.telegram_id}<CopyIcon size={18}/></button></div>
@@ -238,14 +280,22 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
             <p>{en?"Verify your account to manage your modules.":"Подтверди аккаунт для управления модулями."}</p>
             <a className="v-action ghost" href="/api/auth/github?return_url=%2F%3Ftab%3Dprofile" target="_blank" rel="noreferrer">{en?"Link GitHub":"Привязать GitHub"}<ArrowRightIcon size={18}/></a>
           </>}
+          <RepositorySubmit lang={lang}/>
         </section>
+        {!mini&&<section className="v-pane">
+          <h2><TelegramLogoIcon size={22} weight="fill"/>{en?"Browser sign-in":"Вход через браузер"}</h2>
+          {profile.telegram_linked?<div className="connection-row"><CheckCircleIcon size={20} weight="fill"/>Telegram
+            <button type="button" onClick={()=>setConfirm("telegram")}>{en?"Disconnect":"Отключить"}</button></div>:
+            <><p>{en?"Connect your own Telegram account to sign in directly without opening a chat.":"Подключи свой Telegram, чтобы входить прямо в браузере без перехода в чат."}</p>
+            <form method="post" action="/api/auth/telegram?link=1"><button className="v-action ghost" type="submit">{en?"Connect Telegram":"Подключить Telegram"}<ArrowRightIcon size={18}/></button></form></>}
+        </section>}
         {!mini&&<button type="button" className="v-text-link logout" onClick={()=>setConfirm("logout")}><SignOutIcon size={20}/>{en?"Log out":"Выйти из аккаунта"}</button>}
       </div>
       <div className="account-activity">
         <section className="v-pane account-theme">
           <h2>{en?"Scenery":"Пейзаж"}</h2>
           <ScenePicker lang={lang}/>
-          <Appearance lang={lang}/>
+          <Tune lang={lang}/><Appearance lang={lang}/>
         </section>
         <NativeSettings lang={lang}/>
         <button className="v-pane library-shortcut" onClick={onLibrary}><FolderSimpleIcon size={22} weight="duotone"/>{en?"My collections":"Мои коллекции"}<ArrowRightIcon size={20}/></button>
@@ -268,7 +318,7 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
         {confirm==="github"&&<p>{en?"You will lose access to the developer panel until you reconnect GitHub.":"Для доступа к панели разработчика понадобится заново подтвердить GitHub."}</p>}
         <div className="vector-actions">
           <button type="button" onClick={()=>setConfirm(null)} disabled={busy}><XIcon size={14}/> {en?"Cancel":"Отмена"}</button>
-          <button type="button" className="vector-action-danger" onClick={()=>void proceed()} disabled={busy}>{confirm==="github"?(en?"Unlink":"Отвязать"):(en?"Log out":"Выйти")}</button>
+          <button type="button" className="vector-action-danger" onClick={()=>void proceed()} disabled={busy}>{confirm==="telegram"?(en?"Disconnect":"Отключить"):confirm==="github"?(en?"Unlink":"Отвязать"):(en?"Log out":"Выйти")}</button>
         </div>
       </div>
     </ModalPresence>
@@ -276,5 +326,5 @@ function Account({lang,profile,onProfile,onSearch,onLibrary}:Props){
 }
 
 export function Personal(props:Props){
-  return props.tab==="stats"?<Ranking lang={props.lang}/>:props.tab==="collections"?<Library {...props}/>:<Account {...props}/>;
+  return props.tab==="stats"?<Ranking lang={props.lang} initial={props.ranking}/>:props.tab==="collections"?<Library {...props}/>:<Account {...props}/>;
 }

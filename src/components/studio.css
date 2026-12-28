@@ -1,0 +1,63 @@
+html[data-accent=glacier],.paint[data-accent=glacier]{--accent:#8bd5ff;--accent-rgb:139 213 255}
+html[data-accent=iris],.paint[data-accent=iris]{--accent:#cbacff;--accent-rgb:203 172 255}
+html[data-accent=lime],.paint[data-accent=lime]{--accent:#ccf798;--accent-rgb:204 247 152}
+html[data-accent=coral],.paint[data-accent=coral]{--accent:#ffacb7;--accent-rgb:255 172 183}
+html[data-accent=honey],.paint[data-accent=honey]{--accent:#ffd18e;--accent-rgb:255 209 142}
+html[data-accent=silver],.paint[data-accent=silver]{--accent:#eff5ff;--accent-rgb:239 245 255}
+html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
+html[data-motion=fast] *,html[data-motion=fast] *::before,html[data-motion=fast] *::after{transition-duration:.11s!important;animation-duration:.16s!important}
+html[data-glass=matte] :is(.v-glass,.v-pane,.feed-orders,.tile){background:color-mix(in srgb,var(--surface) 81%,transparent);backdrop-filter:blur(35px) saturate(.8);-webkit-backdrop-filter:blur(35px) saturate(.8)}
+html[data-glass=solid] :is(.v-glass,.v-pane,.tile,.feed-orders,.section-tabs,.peek-actions,.thread-input,dialog.vector-modal-presence>*:first-child){background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+html:is([data-glass=solid],[data-glass=matte]) .v-optic,html[data-glass=solid] .liquid>div{display:none!important}
+:root[data-motion=off] .scenery{transform:none!important}
+:root[data-scene=luna]{--art-hue:94deg}
+:root[data-scene=dune]{--art-hue:217deg}
+.studio h2,.studio-lang,.studio .scenes,.design-settings fieldset>div{display:flex;align-items:center}
+dialog.vector-modal-presence>.studio{width:min(444px,100%);padding:24px;scrollbar-width:thin}
+.studio h2{gap:10px;letter-spacing:-.045em}
+.studio h2 svg{color:var(--accent)}
+dialog .studio .scenes{background:var(--field);margin:14px auto 0;padding:5px;border-radius:20px;gap:6px;width:100%}
+dialog .studio .scene-thumb{width:auto;border-radius:16px;flex:1;min-width:0;height:50px;padding:0;min-height:44px}
+dialog .studio .scene-thumb[aria-pressed=true]{border:2px solid var(--accent)}
+.studio-preview{position:relative;display:flex;align-items:center;gap:10px;padding:0 20px;isolation:isolate;border-radius:22px;height:110px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;background:center/cover url(/scenes/atlas-sm.webp)}
+[data-scene=luna] .studio-preview{background-image:url(/scenes/atlas-luna-sm.webp)}
+[data-scene=dune] .studio-preview{background-image:url(/scenes/atlas-dune-sm.webp)}
+.studio-preview b{font:800 26px/1 var(--font);letter-spacing:-.055em}
+.studio-preview i{width:26px;height:24px;clip-path:polygon(0 0,25% 0,50% 62%,75% 0,100% 0,55% 100%,45% 100%);background:var(--accent)}
+.design-settings{display:grid;gap:16px;margin:20px 0}
+.design-settings fieldset,.studio .appearance{padding:0;margin:0;border:0;min-width:0}
+.design-settings legend,.studio .appearance legend,.studio-lang{font:680 14px/1.35 var(--font);margin-bottom:8px;color:#d9e3ea}
+.design-settings fieldset>div{justify-content:space-between}
+.design-settings .color-row>div{margin-inline:-4px}
+.design-settings button.paint,dialog.vector-modal-presence .design-settings button.paint{display:grid;place-items:center;min-height:42px;width:14%;padding:0;background:none;border:0}
+.paint i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#0c1a21;box-shadow:inset 0 1px 2px #fff7,0 2px 6px #0001;background:var(--accent);transition:transform .23s}
+.paint[data-accent=auto] i{background:conic-gradient(#9bf6d9,#83d4ff,#cbacff,#ffc58b,#9bf6d9)}
+.paint[aria-pressed=true] i{outline:2px solid #fff;outline-offset:3px}
+.paint:active i{transform:scale(.88)}
+.tune-row>div{background:var(--field);padding:4px;border-radius:16px}
+.design-settings .tune-row button,dialog.vector-modal-presence .design-settings .tune-row button{min-width:0;flex:1;padding:5px 3px;color:var(--muted);font:650 clamp(11px,3vw,13px)/1.2 var(--font);background:transparent;min-height:38px;border:0;border-radius:12px}
+.design-settings .tune-row button[aria-pressed=true],dialog.vector-modal-presence .design-settings .tune-row button[aria-pressed=true]{background:rgb(var(--accent-rgb)/.13);color:var(--accent);box-shadow:inset 0 1px 1px #ffffff30}
+.studio .appearance{display:flex;align-items:center;gap:8px}
+.studio .appearance label{flex:1;display:flex;gap:9px;min-height:44px;align-items:center;justify-content:center;cursor:pointer;background:var(--field);border-radius:14px;font-weight:650}
+.studio .appearance input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.studio .appearance .theme-sample{display:none}
+.studio .native-settings{padding:0 14px;margin:14px 0}
+.studio-lang{justify-content:space-between;margin:16px 0}
+dialog .studio .v-language button{border:none;min-height:36px;padding:0}
+.studio>.v-action.primary{width:100%}
+@media(min-width:1200px){
+  html[data-density=compact] .tiles:not(.list){grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
+  html[data-density=large] .tiles:not(.list){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+html[data-density=compact] .tiles:not(.list) .tile-copy p{display:none}
+html[data-density=compact] .tiles:not(.list) .tile-copy{padding-block:10px}
+@media(max-width:620px){
+  html[data-density=large] .tiles:not(.list){grid-template-columns:1fr}
+  html[data-density=large] .tiles:not(.list) .tile .cover{aspect-ratio:2}
+  html[data-density=large] .tiles:not(.list) .tile-title h3{font-size:21px}
+  html[data-density=large] .tiles:not(.list) .tile-copy p{font-size:14px}
+  html[data-density=large] .tiles:not(.list) .tile-bottom :is(.tile-code,.tile-comments,.tile-version){display:flex}
+  html[data-density=large] .tiles:not(.list) .tile-bottom .tile-download{margin-left:2px}
+  dialog.vector-modal-presence>.studio{padding:20px}
+}
+@media(max-width:390px){.design-settings .tune-row button,dialog.vector-modal-presence .design-settings .tune-row button{font-size:11px}}

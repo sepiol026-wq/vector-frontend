@@ -16,6 +16,7 @@ export function LoginPageContent({initialLang="ru",knownGuest=false,standalone=f
   const router=useRouter();
   const params=useSearchParams();
   const destination=safeReturnUrl(params.get("return_url"));
+  const error=params.get("error");
   const [lang,setLang]=useState(initialLang);
   const [help,setHelp]=useState(false);
   const [status,setStatus]=useState<"start"|"mini"|"login"|"failed">("start");
@@ -62,6 +63,7 @@ export function LoginPageContent({initialLang="ru",knownGuest=false,standalone=f
         {status==="start"||status==="mini"?<div className="v-action primary entering" role="status">
           {status==="mini"?(en?"Opening Vector…":"Открываем Vector…"):(en?"Sign in with Telegram":"Войти через Telegram")}</div>
           :<TelegramLoginButton returnUrl={knownGuest?(location.pathname+location.search):destination} lang={lang}/>}
+        {error&&<p role="alert" className="v-feedback">{error==="link_required"?(en?"Sign in with the app or bot once. Enable browser sign-in in your profile.":"Сначала войди через приложение или бота. В профиле подключи вход через браузер."):(en?"Could not finish sign-in. Please try again.":"Вход не завершён. Попробуй ещё раз.")}</p>}
         {status==="failed"&&<p role="alert" className="v-feedback">{en?"Open the app again in Telegram or sign in via the bot.":"Открой Mini App заново или войди через бота."}</p>}
       </div>
     </section>
@@ -75,7 +77,7 @@ export function LoginPageContent({initialLang="ru",knownGuest=false,standalone=f
       <div className="entry-instructions">
         <button className="modal-close" onClick={()=>setHelp(false)} aria-label={en?"Close":"Закрыть"}><XIcon size={20}/></button>
         <h2>{helpLabel}</h2>
-        <ol>{(en?["Open the bot using the Telegram button, or scan the QR code on a computer.","Select Start in the Vector chat to approve this sign-in.","Return to this page. Your catalog opens automatically."]:["Открой бота кнопкой входа. На компьютере можно отсканировать QR-код телефоном.","Нажми «Запустить» в чате с Vector и подтверди вход.","Вернись на эту страницу. Каталог откроется автоматически."]).map(line=><li key={line}>{line}</li>)}</ol>
+        <ol>{(en?["Open the Mini App or scan the QR code. Check the code and confirm the sign-in you started.","You can also open the bot and press Start. The catalog opens here automatically.","To sign in directly on the web next time, connect Telegram in your profile."]:["Открой Mini App или отсканируй QR-код. Сверь код и подтверди свой вход.","Можно войти и через бота. Нажми «Запустить» и вернись сюда. Каталог откроется сам.","Чтобы дальше входить прямо из браузера, подключи этот способ в профиле."]).map(line=><li key={line}>{line}</li>)}</ol>
         <button type="button" className="v-action primary" onClick={()=>setHelp(false)}>{en?"Got it":"Понятно"}</button>
       </div>
     </ModalPresence>

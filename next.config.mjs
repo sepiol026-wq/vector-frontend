@@ -7,6 +7,7 @@ export default {
   devIndicators: false,
   poweredByHeader: false,
   reactStrictMode: true,
+  async headers(){return [{source:"/scenes/:asset*",headers:[{key:"Cache-Control",value:"public, max-age=86400, stale-while-revalidate=604800"}]}]},
   async rewrites() {
     return origin ? [
       { source: "/api/:path*", destination: `${origin}/api/:path*` },

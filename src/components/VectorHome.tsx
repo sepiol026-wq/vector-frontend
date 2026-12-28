@@ -6,7 +6,7 @@ import {
   ListBulletsIcon, MagnifyingGlassIcon, MusicNotesIcon, ShuffleIcon, SparkleIcon, SquaresFourIcon,
   TranslateIcon, XIcon, ShieldCheckIcon, BrainIcon, ArrowsClockwiseIcon, StackIcon
 } from "@phosphor-icons/react";
-import { asTab, json, parseFilters, trackVisit, type Card, type CatalogPage, type CatalogOrder, type Filters, type Profile, type Scope, type Tab } from "@/lib/catalog";
+import { asTab, json, parseFilters, trackVisit, type Card, type CatalogPage, type CatalogOrder, type Filters, type Developer, type Collection, type Profile, type Scope, type Tab } from "@/lib/catalog";
 import type { Lang } from "@/lib/lang";
 import { NavBar } from "./NavBar";
 import { Liquid } from "./Liquid";
@@ -19,6 +19,8 @@ import { useCatalog } from "./useCatalog";
 import { VectorSelect } from "./PrivacySelect";
 import "./catalog.css";
 
+import { toast } from "sonner";
+import { RepositorySubmit } from "./RepositorySubmit";
 import { Personal } from "./Personal";
 import { miniAppInitData, miniAppStartParam } from "./MiniAppAuth";
 
@@ -38,7 +40,7 @@ const initial:Filters={q:"",tag:"",order:"personal",scope:"all"};
 
 type Props={
   initialProfile:Profile;initialLang:Lang;filters:Filters;first:CatalogPage|null;
-  initialTab:Tab;seed:string;
+  initialTab:Tab;seed:string;initialLibrary:Collection[]|null;initialRanking:Developer[]|null;
 };
 
 function writeLocation(tab:Tab,filters:Filters,push=false) {
@@ -57,9 +59,9 @@ function writeLocation(tab:Tab,filters:Filters,push=false) {
 
 type ComposerProps={
   filters:Filters;lang:Lang;busy:boolean;input:RefObject<HTMLInputElement|null>;
-  patch:(part:Partial<Filters>)=>void;submit:()=>void;
+  patch:(part:Partial<Filters>)=>void;submit:()=>void;count:number;authors:number;showStats:()=>void;
 };
-function Composer({filters,lang,busy,input,patch,submit}:ComposerProps){
+function Composer({filters,lang,busy,input,patch,submit,count,authors,showStats}:ComposerProps){
   const en=lang==="en";
   const {q,scope,tag}=filters;
   const title=en?"Search modules":"Искать модули";
@@ -71,13 +73,17 @@ function Composer({filters,lang,busy,input,patch,submit}:ComposerProps){
   ];
   const change=(value:string)=>patch({q:value,tag:""});
   return <section className="composer" aria-label={title}>
-    <h1>{en?"Module ":"Каталог "}<span>{en?"catalog":"модулей"}</span></h1>
+    {!!count&&<button type="button" className="catalog-census" onClick={showStats}>
+      <span>{count.toLocaleString(en?"en-US":"ru-RU")} {en?"modules":({one:"модуль",few:"модуля",other:"модулей",many:"модулей",two:"модуля",zero:"модулей"})[new Intl.PluralRules("ru").select(count)]}</span>
+      <i/>{authors} {en?"authors":"авторов"} <ArrowRightIcon size={15}/>
+    </button>}
+    <h1>{en?"Find a ":"Найди "}<span>{en?"module":"модуль"}</span></h1>
     <form className="query v-glass" role="search" data-busy={!!q&&busy}
       onSubmit={event=>{event.preventDefault();submit()}}>
-      <Optic frost={13} radius={42}/>
+      <Optic frost={8} radius={42}/>
       <MagnifyingGlassIcon className="query-icon" size={25} weight="bold"/>
       <input type="search" maxLength={500} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
-        ref={input} placeholder={en?"Module or task":"Модуль или задача"}
+        ref={input} placeholder={en?"Search by name or task":"Название или задача"}
         value={tag?"#"+tag:q} onChange={event=>change(event.currentTarget.value)}
         onKeyDown={event=>{
           if(event.key!=="Escape")return;
@@ -105,12 +111,29 @@ function Composer({filters,lang,busy,input,patch,submit}:ComposerProps){
   </section>;
 }
 
-export function VectorHome({initialProfile,initialLang,filters:initialFilters,first,seed,initialTab}:Props){
+export function VectorHome({initialProfile,initialLang,filters:initialFilters,first,seed,initialTab,initialLibrary,initialRanking}:Props){
   const [profile,setProfile]=useState(initialProfile);
+  useEffect(()=>{
+    const en=document.documentElement.lang==="en";
+    const params=new URLSearchParams(location.search);
+    const failed=(e?:Event)=>{
+      const taken=(e as CustomEvent)?.detail==="github_taken"||params.get("error")==="github_already_linked";
+      toast.error(taken?(en?"This GitHub account is already linked.":"Этот аккаунт GitHub уже привязан."):(en?"Could not connect GitHub. Try again.":"Не удалось подключить GitHub. Попробуй ещё раз."));
+    };
+    if(params.get("telegram")==="linked")toast.success(en?"Browser sign-in enabled":"Вход через браузер подключён");
+    if(params.get("telegram")==="conflict")toast.error(en?"This sign-in is linked to another profile.":"Этот способ входа уже привязан к другому профилю.");
+    if(params.get("error"))failed();
+    window.addEventListener("vector-github-error",failed);
+    return ()=>window.removeEventListener("vector-github-error",failed);
+  },[]);
   const [lang,setLang]=useState(initialLang);
   const [filters,setFilters]=useState(initialFilters);
   const [tab,setTab]=useState(initialTab);
   const [list,setList]=useState(false);
+  const [library,setLibrary]=useState(initialLibrary);
+  const [opened,setOpened]=useState<Tab[]>([initialTab]);
+  const lastProfile=useRef(0);
+  const count=useMemo(()=>initialRanking?.reduce((sum,d)=>sum+d.module_count,0)??0,[initialRanking]);
   const [selected,setSelected]=useState<Card|null>(null);
   const [lift,setLift]=useState(false);
   const input=useRef<HTMLInputElement>(null);
@@ -176,7 +199,7 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
     const handle=()=>{
       if(cancelled)return true;
       const start=miniAppStartParam();
-      if(!/^github(?:_profile)?$/i.test(start))return false;
+      if(!/^github(?:_profile|_failed|_taken)?$/i.test(start))return false;
       const raw=miniAppInitData();
       let launch="";
       try{const p=new URLSearchParams(raw);launch=(p.get("auth_date")||"")+":"+(p.get("hash")||"");}catch{}
@@ -185,6 +208,7 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
         if(sessionStorage.getItem("vector_start_param")===key)return true;
         sessionStorage.setItem("vector_start_param",key);
       }catch{}
+      if(start==="github_failed"||start==="github_taken")window.dispatchEvent(new CustomEvent("vector-github-error",{detail:start}));
       if(tabRef.current!=="profile"){
         setFilters(initial);
         scroll.current.search=0;
@@ -206,16 +230,20 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
     return ()=>{cancelled=true;stop()};
   },[]);
   useEffect(()=>{
-    if(tab!=="profile")return;
+    if(!opened.includes(tab))setOpened(prev=>[...prev,tab]);
+    if(tab!=="profile"||Date.now()-lastProfile.current<25000)return;
     const controller=new AbortController();
-    json<Profile>("/api/me",{signal:controller.signal}).then(setProfile).catch(()=>{});
+    json<Profile>("/api/me",{signal:controller.signal}).then(p=>{lastProfile.current=Date.now();setProfile(p)}).catch(()=>{});
     return ()=>controller.abort();
   },[tab]);
 
   useEffect(()=>{
     window.dispatchEvent(new Event("vector-navigation"));
     function back(event:Event){
-      if(tab==="search")return;
+      if(tab==="search"){
+        if(filters.q||filters.tag){event.preventDefault();setFilters(initial);writeLocation("search",initial);input.current?.blur()}
+        return;
+      }
       event.preventDefault();
       if(history.state?.vectorTab)history.back();
       else {
@@ -274,13 +302,15 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
   const view=en?"Card view":"Вид карточек";
   const reset=()=>navigate("search",true);
   return <>
-    <Landscape/>
+    <Landscape atlas/>
     <NavBar user={profile.user} tabs={nav} lang={lang} onUserClick={()=>navigate("profile")} profile={tab==="profile"} onExplore={reset}/>
-    <main className="v-page">
-      {tab!=="search"?
-        <Personal tab={tab} lang={lang} profile={profile} onProfile={setProfile} onSearch={()=>navigate("search")} onLibrary={()=>navigate("collections")}/>:
-        <>
-          <Composer filters={filters} busy={loading} lang={lang} input={input} patch={patch} submit={go}/>
+    <main className="v-page workspace" data-tab={tab}>
+      {(["collections","stats","profile"] as const).map(name=>tab===name||opened.includes(name)?
+        <div className="cached-tab" key={name} hidden={tab!==name}>
+        <Personal active={tab===name} tab={name} lang={lang} profile={profile} onProfile={setProfile} onSearch={()=>navigate("search")} onLibrary={()=>navigate("collections")}
+        library={library} setLibrary={setLibrary} ranking={initialRanking}/></div>:null)}
+      <div hidden={!search} className="discovery">
+          <Composer count={count} authors={initialRanking?.length??0} showStats={()=>navigate("stats")} filters={filters} busy={loading} lang={lang} input={input} patch={patch} submit={go}/>
           <div className="feed-head" id="feed-head">
             {!query?<div className="feed-orders" role="group" aria-label={en?"Sort by":"Сортировка"}>
               <Liquid index={orderOptions.findIndex(o=>o.value===filters.order)}/>
@@ -302,7 +332,7 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
             {loading?(en?"Searching":"Идёт поиск"):(en?"Modules shown":"Модулей на экране")+" "+items.length}
           </div>
           <section aria-label={en?"Modules":"Модули"} aria-busy={loading} id="vector-results" className={"tiles"+(list?" list":"")}>
-            {items.map((item,i)=><CatalogCard key={item.id} item={item} lang={lang} priority={i<12} onOpen={open}
+            {items.map((item,i)=><CatalogCard key={item.id} item={item} lang={lang} priority={i<4} onOpen={open}
               userAction={actions.get(item.platform+"/"+item.source_owner+"/"+item.name)}/>)}
             {!items.length&&loading&&<LoadingCards/>}
           </section>
@@ -320,10 +350,11 @@ export function VectorHome({initialProfile,initialLang,filters:initialFilters,fi
               {moreError?(en?"Try again":"Попробовать снова"):paging?(en?"Loading…":"Загрузка…"):(en?"Show more":"Показать ещё")}
             </button>
           </div>}
+          <div className="contribute"><RepositorySubmit lang={lang}/></div>
           <QuickView item={selected} lang={lang} close={()=>setSelected(null)} position={index} size={items.length}
             previous={index>0?()=>open(items[index-1]!):undefined}
             next={index>=0&&index+1<items.length?()=>open(items[index+1]!):undefined}/>
-        </>}
+      </div>
     </main>
     {lift&&<button type="button" className="v-icon v-glass scroll-top" aria-label={en?"Back to top":"Наверх"}
       onClick={()=>window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"})}><ArrowUpIcon size={21} weight="bold"/></button>}

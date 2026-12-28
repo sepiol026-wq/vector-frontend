@@ -10,14 +10,47 @@ export type SecurityQuota = {
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue | undefined };
 
+export type HotaruPackageView = {
+  format: "hmod";
+  sha256: string;
+  compressed_size: number;
+  uncompressed_size: number;
+  file_count: number;
+  code_files: number;
+  code_lines: number;
+  entrypoint: string | null;
+  entrypoint_path: string | null;
+  sdk: string | null;
+  python: string | null;
+  permissions: string[];
+  dependencies: string[];
+  truncated: boolean;
+  files: Array<{
+    path: string;
+    size: number;
+    language: string;
+    binary: boolean;
+    truncated: boolean;
+    content: string | null;
+  }>;
+};
+
+export type ModuleComment = {
+  id:string; body:string; author_name:string;author_username:string|null;author_telegram_id?:string|null;
+  author_key?:string;likes?:number;liked?:boolean;reply_to?:{id:string;body:string;author_name:string}|null;
+  author_photo_url:string|null;is_hidden:boolean;is_official_developer:boolean;
+  can_edit:boolean;created_at:string;updated_at:string;replies:ModuleComment[];
+};
 export type ModuleView = {
+  comments?:ModuleComment[];more?:boolean;total?:number;
+  saved?:boolean;
   targetModule: {
-    platform: string;
+    id:string;platform: string;locales:JsonValue;
     name: string;
     class_name: string;
     description: string;
     developer: string;
-    version: string;
+    version: string;changelog:string|null;
     banner: string | null;
     tags: string | null;
     source_owner: string;
@@ -30,13 +63,13 @@ export type ModuleView = {
   };
   revisions: Array<{
     id: string;
-    revision_no: number;
+    revision_no: number;version:string;changelog:string|null;
     raw_code: string;
     source_hash: string;
     raw_code_size: number | null;
     created_at: string;
   }>;
-  user: { display_name: string; username: string | null; photo_url: string | null } | null;
+  user: { id:string; avatar_key?:string; display_name: string; username: string | null; photo_url: string | null } | null;
   ratingSummary: { likes: number; dislikes: number; userAction: "like" | "dislike" | null };
   securityCheck: {
     checked: true;
@@ -52,4 +85,5 @@ export type ModuleView = {
   securityQuota: SecurityQuota | null;
   officialDeveloper: boolean;
   sourceToken: string;
+  hotaruPackage?: HotaruPackageView | null;
 };

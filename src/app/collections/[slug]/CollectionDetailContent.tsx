@@ -1,4 +1,6 @@
 "use client";
+import type {CoverUpload} from "@/lib/catalog";
+import {CollectionCover,CollectionHeroImage,coverUrl,saveCollection} from "@/components/CollectionCover";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModalPresence } from "@/components/ModalPresence";
 import { PrivacySelect } from "@/components/PrivacySelect";
@@ -15,6 +17,7 @@ import { SkeletonBar } from "@/components/Skeleton";
 import { createRipple } from "@/lib/ripple";
 import Sortable from "sortablejs";
 import { toast } from "sonner";
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, DownloadSimpleIcon, FolderSimpleIcon, GlobeIcon, LinkIcon, LockSimpleIcon, PlusIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 
 type ModuleEntry = {
   module: {
@@ -33,6 +36,7 @@ type ModuleEntry = {
 };
 
 type CollectionMeta = {
+  is_owner?:boolean;banner?:{version:string;animated:boolean}|null;
   id: string;
   slug: string;
   name: string;
@@ -55,6 +59,9 @@ type NavUser = {
 type Props = {
   initialMeta: CollectionMeta;
   initialLang?: "ru" | "en";
+  initialModules?: ModuleEntry[];
+  initialTotal?: number;
+  initialHasMore?: boolean;
 };
 
 function readLang(): "ru" | "en" {
@@ -71,6 +78,9 @@ const modulesperpage = 500;
 export function CollectionDetailContent({
   initialMeta,
   initialLang,
+  initialModules,
+  initialTotal,
+  initialHasMore,
 }: Props) {
   const params = useParams();
   const router = useRouter();
@@ -89,14 +99,16 @@ export function CollectionDetailContent({
   const [navUser, setNavUser] = useState<NavUser | null>(null);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
 
-  const [modules, setModules] = useState<ModuleEntry[]>([]);
-  const [modulesTotal, setModulesTotal] = useState(meta._count.modules);
-  const [modulesPage, setModulesPage] = useState(0);
-  const [hasMore, setHasMore] = useState(meta._count.modules > 0);
-  const [loadingModules, setLoadingModules] = useState(true);
+  const [modules, setModules] = useState<ModuleEntry[]>(initialModules ?? []);
+  const [modulesTotal, setModulesTotal] = useState(initialTotal ?? meta._count.modules);
+  const [modulesPage, setModulesPage] = useState(initialModules ? 1 : 0);
+  const [hasMore, setHasMore] = useState(initialHasMore ?? meta._count.modules > 0);
+  const [loadingModules, setLoadingModules] = useState(initialModules === undefined);
 
   const [notFound, setNotFound] = useState(false);
   const [modulesError, setModulesError] = useState(false);
+  const [upload,setUpload]=useState<CoverUpload|null>();
+  const [reading,setReading]=useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -122,8 +134,8 @@ export function CollectionDetailContent({
   const [deleteError, setDeleteError] = useState("");
 
   const loadModulesPage = useCallback(
-    async (page: number, append = false) => {
-      setLoadingModules(true);
+    async (page: number, append = false, silent = false) => {
+      if (!silent) setLoadingModules(true);
       setModulesError(false);
       try {
         const r = await fetch(
@@ -158,7 +170,12 @@ export function CollectionDetailContent({
   );
 
   useEffect(() => {
-    loadModulesPage(1);
+    setModules(initialModules ?? []);
+    setModulesTotal(initialTotal ?? initialMeta._count.modules);
+    setHasMore(initialHasMore ?? initialMeta._count.modules > 0);
+    setModulesPage(initialModules ? 1 : 0);
+    setLoadingModules(initialModules === undefined);
+    if(initialModules===undefined)void loadModulesPage(1);
     fetch("/api/me", { cache: "no-cache" })
       .then((r) => r.ok ? r.json() : null)
       .then((d: any) => {
@@ -253,9 +270,10 @@ export function CollectionDetailContent({
     await refreshModules();
   }
 
-  const isOwner = !!currentUser && meta?.owner_id === currentUser;
+  const isOwner = meta.is_owner??(!!currentUser&&meta?.owner_id===currentUser);
 
   function startEditing() {
+    setUpload(undefined);
     setEditName(meta.name);
     setEditDesc(meta.description);
     setEditPrivacy(meta.privacy);
@@ -264,28 +282,26 @@ export function CollectionDetailContent({
   }
 
   function cancelEditing() {
-    setEditing(false);
+    if(saving)return;
+    setUpload(undefined);setEditing(false);
   }
 
   async function saveEditing() {
+    if(reading||saving)return;
     if (!editName.trim()) {
       toast.error(lang === "en" ? "Name is required" : "Название обязательно");
       return;
     }
     setSaving(true);
     try {
-      const r = await fetch(`/api/collections/${encodeURIComponent(slug)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: editName.trim(), description: editDesc.trim(), privacy: editPrivacy, show_author: editShowAuthor }),
-        cache: "no-cache",
-      });
-      if (!r.ok) throw new Error("Update failed");
-      setMeta(previous => ({ ...previous, name: editName.trim(), description: editDesc.trim(), privacy: editPrivacy, show_author: editShowAuthor }));
+      const updated=await saveCollection({name:editName.trim(),description:editDesc.trim(),privacy:editPrivacy,show_author:editShowAuthor,upload},lang,slug);
+      setMeta(previous => ({...previous,name:updated.name,description:updated.description,privacy:editPrivacy,show_author:editShowAuthor,banner:updated.banner,updated_at:updated.updated_at??previous.updated_at}));
+      setUpload(undefined);
+      window.dispatchEvent(new Event("vector-collections"));
       setEditing(false);
       toast.success(lang === "en" ? "Collection updated" : "Коллекция обновлена");
-    } catch {
-      toast.error(lang === "en" ? "Failed to save" : "Ошибка сохранения");
+    } catch(error) {
+      toast.error(error instanceof Error?error.message:lang === "en" ? "Failed to save" : "Ошибка сохранения");
     } finally {
       setSaving(false);
     }
@@ -301,9 +317,15 @@ export function CollectionDetailContent({
     try {
       const r = await fetch(`/api/collections/${encodeURIComponent(slug)}`, { method: "DELETE", cache: "no-cache" });
       if (r.ok) {
-        toast.success(lang === "en" ? "Collection deleted" : "Коллекция удалена");
+        const {undo}=await r.json();
+        toast.success(lang==="en"?"Collection deleted":"Коллекция удалена",{duration:15000,action:{label:lang==="en"?"Undo":"Вернуть",onClick:async()=>{
+          const res=await fetch("/api/collections/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({undo})}).catch(()=>null);
+          if(!res?.ok){toast.error(lang==="en"?"Could not restore":"Не удалось восстановить");return}
+          window.dispatchEvent(new Event("vector-collections"));
+          router.push("/collections/"+encodeURIComponent(slug));router.refresh();
+        }}});
         setShowDeleteConfirm(false);
-        router.push("/");
+        router.push("/search?tab=collections&mine=1");
       } else {
         toast.error(lang === "en" ? "Failed to delete collection" : "Не удалось удалить коллекцию");
         setDeleteError(lang === "en" ? "Failed to delete collection" : "Не удалось удалить коллекцию");
@@ -415,11 +437,12 @@ export function CollectionDetailContent({
 
   if (notFound) {
     return (
-      <div style={{ position: "fixed", inset: 0, background: "#050816", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 99999, fontFamily: "Inter, ui-sans-serif, sans-serif", color: "#fff" }}>
-        <h1 style={{ fontSize: 42 }}>404</h1>
-        <p style={{ color: "#8b8b8b" }}>{lang === "en" ? "Collection not found or private." : "Коллекция не найдена или приватна."}</p>
-        <Link href="/collections" style={{ color: "#8b8b8b" }}>{lang === "en" ? "← Back to collections" : "← К коллекциям"}</Link>
-      </div>
+      <section className="collection-missing-card glass-card">
+        <strong>404</strong>
+        <h1>{lang === "en" ? "Collection not found" : "Коллекция не найдена"}</h1>
+        <p>{lang === "en" ? "This collection is private or no longer exists." : "Коллекция не найдена или приватна."}</p>
+        <Link href="/?tab=collections">{lang === "en" ? "Back to collections" : "К коллекциям"}</Link>
+      </section>
     );
   }
 
@@ -427,6 +450,14 @@ export function CollectionDetailContent({
     p === "public" ? (lang === "en" ? "Public" : "Публичная") :
     p === "unlisted" ? (lang === "en" ? "Unlisted" : "По ссылке") :
     lang === "en" ? "Private" : "Приватная";
+
+  const PrivacyIcon = meta.privacy === "public" ? GlobeIcon : meta.privacy === "unlisted" ? LinkIcon : LockSimpleIcon;
+  const openAddModules = () => {
+    setShowAddModules(true);
+    setSelectedNames(new Set());
+    setModuleSearch("");
+    setSearchResults([]);
+  };
 
   return (
     <>
@@ -441,204 +472,250 @@ export function CollectionDetailContent({
         lang={lang}
       />
 
-      { }
-      <section className="hero-card">
-        <div className="hero-topline"><span className="live-dot" /><span>{lang === "en" ? "Collection" : "Коллекция"}</span></div>
-        <div className="hero-content">
-          <div>
+      <div className="collection-page">
+        <section className={editing ? "collection-hero hero-card collection-hero-edit" : "collection-hero hero-card"}>
+          {!editing&&meta.banner&&<CollectionHeroImage slug={slug} banner={meta.banner}/>}
+          <div className="collection-hero-main">
+            <div className="collection-kicker">
+              <FolderSimpleIcon size={16} weight="fill" />
+              <span>{lang === "en" ? "Collection" : "Коллекция"}</span>
+              {!editing ? (
+                <span className={`collection-privacy-chip privacy-${meta.privacy}`}>
+                  <PrivacyIcon size={11} weight="bold" />
+                  {privacyLabel(meta.privacy)}
+                </span>
+              ) : null}
+            </div>
+
             {editing ? (
-              <div className="inline-edit-form">
-                <label className="inline-field"><span>{lang === "en" ? "Name" : "Название"}</span><input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={200} className="inline-input-name" autoFocus /></label>
-                <label className="inline-field"><span>{lang === "en" ? "Description" : "Описание"}</span><textarea value={editDesc} onChange={(e) => setEditDesc(e.target.value)} maxLength={2000} rows={3} className="inline-input-desc" /></label>
+              <div className="collection-edit-form">
+                <CollectionCover lang={lang} current={meta.banner?coverUrl(slug,meta.banner.version):undefined} file={upload} onChange={setUpload} onReading={setReading} disabled={saving}/>
+                <label className="collection-field">
+                  <span>{lang === "en" ? "Name" : "Название"}</span>
+                  <input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={200} className="inline-input-name" autoFocus />
+                </label>
+                <label className="collection-field">
+                  <span>{lang === "en" ? "Description" : "Описание"}</span>
+                  <textarea value={editDesc} onChange={(e) => setEditDesc(e.target.value)} maxLength={2000} rows={3} className="inline-input-desc" />
+                </label>
+                <div className="collection-edit-actions">
+                  <button type="button" className="inline-btn-cancel" onClick={cancelEditing} onMouseDown={(e) => createRipple(e)}>{lang === "en" ? "Cancel" : "Отмена"}</button>
+                  <button type="button" className="inline-btn-save" onClick={saveEditing} onMouseDown={(e) => createRipple(e)} disabled={saving||reading}>
+                    {saving ? <SkeletonBar width={80} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Save changes" : "Сохранить")}
+                  </button>
+                </div>
               </div>
             ) : (
               <>
                 <h1>{meta.name}</h1>
-                <p className="description">{meta.description || (lang === "en" ? "No description" : "Без описания")}</p>
+                <p className="collection-description">{meta.description || (lang === "en" ? "No description" : "Без описания")}</p>
+                {meta.show_author&&meta.owner ? (
+                  <div className="collection-author">
+                    <UserAvatar size={28} user={{ display_name: meta.owner.display_name ?? `tg:${meta.owner.telegram_id}`, photo_url: meta.owner.photo_url }} />
+                    <span>{meta.owner.display_name ?? `tg:${meta.owner.telegram_id}`}</span>
+                    {meta.owner.is_official_developer ? <OfficialBadge size={14} /> : null}
+                  </div>
+                ) : null}
               </>
             )}
           </div>
-          <div className="meta-panel">
-            <div><span>{lang === "en" ? "Modules" : "Модулей"}</span><strong>{modulesTotal}</strong></div>
+
+          <div className="collection-hero-side">
+            <div className="collection-stats">
+              <div className="collection-stat">
+                <span>{lang === "en" ? "Modules" : "Модулей"}</span>
+                <strong>{modulesTotal}</strong>
+              </div>
+              {!editing ? (
+                <div className="collection-stat">
+                  <span>{lang === "en" ? "Privacy" : "Приватность"}</span>
+                  <strong>{privacyLabel(meta.privacy)}</strong>
+                </div>
+              ) : null}
+            </div>
+
             {editing ? (
-              <>
-                <div className="meta-panel-edit">
+              <div className="collection-edit-options">
+                <label>
                   <span>{lang === "en" ? "Privacy" : "Приватность"}</span>
                   <PrivacySelect value={editPrivacy} onChange={setEditPrivacy} lang={lang} />
-                </div>
-                <div className="meta-panel-edit">
-                  <label className="inline-checkbox"><input type="checkbox" checked={editShowAuthor} onChange={(e) => setEditShowAuthor(e.target.checked)} /><span>{lang === "en" ? "Show author" : "Показывать автора"}</span></label>
-                </div>
-              </>
-            ) : (
-              <>
-                <div><span>{lang === "en" ? "Privacy" : "Приватность"}</span><strong>{privacyLabel(meta.privacy)}</strong></div>
-                {meta.show_author ? <div><span>{lang === "en" ? "Author" : "Автор"}</span><strong style={{ display: "flex", alignItems: "center", gap: 8 }}><UserAvatar size={32} user={{ display_name: meta.owner.display_name ?? `tg:${meta.owner.telegram_id}`, photo_url: meta.owner.photo_url }} />{meta.owner.display_name ?? `tg:${meta.owner.telegram_id}`}{meta.owner.is_official_developer ? <OfficialBadge size={14} /> : null}</strong></div> : null}
-              </>
-            )}
-          </div>
-        </div>
-        {editing ? (
-          <div className="inline-edit-actions">
-            <button className="inline-btn-cancel" onClick={cancelEditing} onMouseDown={(e) => createRipple(e)}>{lang === "en" ? "Cancel" : "Отмена"}</button>
-            <button className="inline-btn-save" onClick={saveEditing} onMouseDown={(e) => createRipple(e)} disabled={saving}>{saving ? <SkeletonBar width={80} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Save changes" : "Сохранить")}</button>
-          </div>
-        ) : null}
-      </section>
-
-      { }
-      {isOwner && !editing ? (
-        <section className="glass-card">
-          <div className="section-heading"><span>{lang === "en" ? "Manage collection" : "Управление коллекцией"}</span></div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <button className="inline-btn-save" onClick={startEditing} onMouseDown={(e) => createRipple(e)}>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ marginRight: 6, verticalAlign: "middle" }}><path d="M11.5 1.5l3 3L5 14H2v-3L11.5 1.5z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              {lang === "en" ? "Edit details" : "Редактировать"}
-            </button>
-            <button className="inline-btn-save" onClick={() => { setShowAddModules(true); setSelectedNames(new Set()); setModuleSearch(""); setSearchResults([]); }} onMouseDown={(e) => createRipple(e)}>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ marginRight: 6, verticalAlign: "middle" }}><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-              {lang === "en" ? "Add modules" : "Добавить модули"}
-            </button>
-            <span className="drag-hint">{lang === "en" ? "Drag modules to reorder" : "Перетаскивай модули для сортировки"}</span>
-          </div>
-        </section>
-      ) : null}
-
-      { }
-      {editing ? (
-        <section className="glass-card"><div className="section-heading"><span>{lang === "en" ? "Danger zone" : "Опасная зона"}</span></div>
-          <button className="inline-btn-danger" onClick={openDeleteConfirm} onMouseDown={(e) => createRipple(e)} disabled={deleting}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ marginRight: 6, verticalAlign: "middle" }}><path d="M2 4h12M5 4V3a1 1 0 011-1h4a1 1 0 011 1v1M6 7v5M10 7v5M3 4l1 9a1 1 0 001 1h6a1 1 0 001-1l1-9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            {deleting ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Delete collection" : "Удалить коллекцию")}
-          </button>
-        </section>
-      ) : null}
-
-      { }
-      {modulesTotal > 0 ? (
-        <section className="collection-actions">
-          <h2>{lang === "en" ? "Modules" : "Модули"} <span style={{ color: "#999", fontSize: 16 }}>{modulesTotal}</span></h2>
-          <div>
-          <InstallAllButton modules={modules.filter(m => m.module != null).map(m => ({ developer: m.module!.source_owner || m.module!.developer, name: m.module!.name,platform:m.module!.platform }))} lang={lang} />
-          <button onClick={handleDownloadAll} onMouseDown={(e) => createRipple(e)} className="btn-dl-collection" disabled={downloading}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ marginRight: 6, verticalAlign: "middle" }}><path d="M8 2v8M4 7l4 4 4-4M2 13h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            {downloading ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : `${lang === "en" ? "Download all" : "Скачать всё"} (${modulesTotal})`}
-          </button>
-          </div>
-        </section>
-      ) : null}
-
-      { }
-      <section className="collection-module-grid" ref={isOwner ? gridRef : undefined}>
-        {loadingModules && modules.length === 0 && modulesTotal > 0 ? (
-          Array.from({ length: Math.min(modulesTotal, 6) }, (_, i) => (
-            <div key={i} className="module-card" style={{ cursor: "default" }}>
-              <div style={{ height: 110, borderRadius: 10, background: "#111", marginBottom: 10 }} />
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                <div style={{ height: 18, width: "55%", borderRadius: 6, background: "#151515" }} />
-                <div style={{ height: 10, width: 40, borderRadius: 4, background: "#111" }} />
+                </label>
+                <label className="collection-check">
+                  <input type="checkbox" role="switch" checked={editShowAuthor} onChange={(e) => setEditShowAuthor(e.target.checked)} />
+                  <span>{lang === "en" ? "Show author" : "Показывать автора"}</span>
+                </label>
               </div>
-              <div style={{ height: 11, width: "40%", borderRadius: 3, background: "#111", marginBottom: 6 }} />
-              <div style={{ height: 13, width: "90%", borderRadius: 4, background: "#0f0f0f", marginBottom: 4 }} />
-              <div style={{ height: 13, width: "70%", borderRadius: 4, background: "#0f0f0f", marginBottom: 10 }} />
-              <div style={{ height: 12, width: "35%", borderRadius: 4, background: "#111" }} />
-            </div>
-          ))
-        ) : modulesError && modules.length === 0 ? (
-          <div className="glass-card" role="alert" style={{ textAlign: "center", padding: 40, gridColumn: "1 / -1" }}>
-            <p className="muted">{lang === "en" ? "Could not load modules." : "Не удалось загрузить модули."}</p>
-            <button type="button" className="load-more-btn" onClick={() => loadModulesPage(1)} disabled={loadingModules}>
-              {lang === "en" ? "Try again" : "Попробовать снова"}
-            </button>
-          </div>
-        ) : modules.length === 0 ? (
-          <div className="glass-card" style={{ textAlign: "center", padding: 40, gridColumn: "1 / -1" }}>
-            <p className="muted">{lang === "en" ? "This collection is empty." : "Коллекция пуста."}</p>
-          </div>
-        ) : (
-          modules.map((entry, index) => {
-            if (!entry?.module) return null;
-            const m = entry.module;
-            return (
-              <article key={m.id} className="module-card" onMouseDown={(e) => { if (!(e.target as HTMLElement).closest("a,button")) createRipple(e); }}>
-                <Link className="module-card-main" href={m.source_url ?? `/modules/${encodeURIComponent(m.source_owner || "unknown")}/${encodeURIComponent(m.name)}/source`}>
-                  <ModuleBanner alt={m.name} context={m.description} src={m.banner} className="module-banner-card" />
-                  <span className="module-head"><strong>{m.name}</strong><em>v{m.version}</em></span>
-                  <span className="module-class">{m.class_name}</span>
-                  <p>{m.description && m.description.length > 145 ? `${m.description.slice(0, 145).trim()}…` : m.description || (lang === "en" ? "Description is not added yet." : "Описание пока не добавлено.")}</p>
-                  <span className="module-meta"><b>{m.developer}</b></span>
-                </Link>
-                {parseTags(m.tags).length ? <span className="module-tags">{parseTags(m.tags).map((tag, tagIndex) => <TagLink key={tag} tag={tag} index={tagIndex} onClick={(event) => event.stopPropagation()} />)}</span> : null}
-                {isOwner ? (
-                  <span className="module-actions">
-                    <button type="button" className="module-move-btn" aria-label={`${lang === "en" ? "Move up" : "Выше"}: ${m.name}`} disabled={reordering || index === 0} onClick={() => moveModule(index, -1)}>↑</button>
-                    <button type="button" className="module-move-btn" aria-label={`${lang === "en" ? "Move down" : "Ниже"}: ${m.name}`} disabled={reordering || index === modules.length - 1} onClick={() => moveModule(index, 1)}>↓</button>
-                    <button onClick={() => handleRemoveModule(m.name,m.platform,m.source_owner)} onMouseDown={(e) => createRipple(e)} disabled={removingModule === m.name} className="module-remove-btn">
-                      {removingModule === m.name ? <SkeletonBar width={52} height={10} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : lang === "en" ? "Remove" : "Убрать"}
-                    </button>
-                  </span>
-                ) : null}
-                {isOwner ? (
-                  <span className="module-drag-handle" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="5" cy="3" r="1.5" fill="currentColor"/><circle cx="11" cy="3" r="1.5" fill="currentColor"/><circle cx="5" cy="8" r="1.5" fill="currentColor"/><circle cx="11" cy="8" r="1.5" fill="currentColor"/><circle cx="5" cy="13" r="1.5" fill="currentColor"/><circle cx="11" cy="13" r="1.5" fill="currentColor"/></svg>
-                  </span>
-                ) : null}
-              </article>
-            );
-          })
-        )}
-      </section>
-
-      { }
-      {hasMore ? (
-        <div className="load-more-wrap">
-          <button className="load-more-btn" onClick={loadMore} onMouseDown={(e) => createRipple(e)} disabled={loadingModules}>
-            {loadingModules ? <SkeletonBar width={120} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? `Load more (${modulesTotal - modules.length} left)` : `Загрузить ещё (осталось ${modulesTotal - modules.length})`)}
-          </button>
-        </div>
-      ) : null}
-
-      { }
-      <ModalPresence open={showAddModules} onClose={() => setShowAddModules(false)} busy={addingModules} label={lang === "en" ? "Add modules to collection" : "Добавить модули в коллекцию"}>
-          <div className="login-modal" onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)" }}>
-            <button className="modal-close" disabled={addingModules} onClick={() => setShowAddModules(false)} onMouseDown={(e) => createRipple(e)} aria-label={lang === "en" ? "Close" : "Закрыть"} type="button">×</button>
-            <div className="hero-topline"><span className="live-dot" /> {lang === "en" ? "Add modules to collection" : "Добавить модули в коллекцию"}</div>
-            <h2>{meta.name}</h2>
-            <label className={`mass-add-search${moduleSearch ? " active" : ""}${searchingModules ? " loading" : ""}`}>
-              <span className="mass-add-dot" />
-              <input aria-label={lang === "en" ? "Search modules, classes, developers…" : "Поиск по модулям, классам, разработчикам…"} disabled={addingModules} value={moduleSearch} onChange={(e) => { setModuleSearch(e.target.value); setSelectedNames(new Set()); }} placeholder={searchingModules ? "" : moduleSearch ? `${searchResults.length} ${lang === "en" ? "modules found" : "модулей найдено"}` : lang === "en" ? "Search modules, classes, developers…" : "Поиск по модулям, классам, разработчикам…"} autoFocus />
-            </label>
-            <div className="mass-add-list">
-              {moduleSearch.trim() && searchResults.length === 0 && !searchingModules ? (
-                <p className="mass-add-empty">{lang === "en" ? "Nothing found" : "Ничего не найдено"}</p>
-              ) : searchResults.map((m) => {
-                const code=JSON.stringify({module_name:m.name,platform:m.platform,source_owner:m.source_owner}); const sel = selectedNames.has(code);
-                return (
-                  <div key={code} role="checkbox" tabIndex={addingModules ? -1 : 0} aria-checked={sel} aria-disabled={addingModules} aria-label={m.name} className={`mass-add-row${sel ? " selected" : ""}`} onKeyDown={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); event.currentTarget.click(); } }} onClick={() => { if (addingModules) return; const next = new Set(selectedNames); sel ? next.delete(code) : next.add(code); setSelectedNames(next); }} onMouseDown={(e) => createRipple(e)}>
-                    <div className="mass-add-row-info"><strong>{m.name}</strong><small>{m.developer} · {m.platform} · {m.class_name} · v{m.version}</small></div>
-                    <span className={`mass-add-check${sel ? " on" : ""}`}>{sel ? <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7l3.5 3.5L12 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> : <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>}</span>
-                  </div>
-                );
-              })}
-            </div>
-            {selectedNames.size > 0 ? (
-              <div className="mass-add-actions"><span>{selectedNames.size} {lang === "en" ? "selected" : "выбрано"}</span><button className="inline-btn-save" onClick={handleAddModules} onMouseDown={(e) => createRipple(e)} disabled={addingModules}>{addingModules ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Add selected" : "Добавить выбранные")}</button></div>
+            ) : isOwner ? (
+              <div className="collection-owner-actions">
+                <button type="button" className="v-action ghost" onClick={startEditing} onMouseDown={(e) => createRipple(e)}>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M11.5 1.5l3 3L5 14H2v-3L11.5 1.5z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  {lang === "en" ? "Edit details" : "Редактировать"}
+                </button>
+                <button type="button" className="v-action primary" onClick={openAddModules} onMouseDown={(e) => createRipple(e)}>
+                  <PlusIcon size={16} weight="bold" />
+                  {lang === "en" ? "Add modules" : "Добавить модули"}
+                </button>
+              </div>
             ) : null}
           </div>
+
+          {isOwner && !editing && modules.length>1 ? (
+            <p className="collection-drag-hint">
+              <WarningCircleIcon size={14} weight="fill" />
+              {lang === "en" ? "Drag modules to reorder" : "Перетаскивай модули для сортировки"}
+            </p>
+          ) : null}
+        </section>
+
+        {editing ? (
+          <section className="collection-danger glass-card">
+            <div className="section-heading">
+              <WarningCircleIcon size={15} weight="fill" />
+              <span>{lang === "en" ? "Danger zone" : "Опасная зона"}</span>
+            </div>
+            <p>{lang === "en" ? "You can restore a deleted collection from the notification." : "После удаления коллекцию можно вернуть из уведомления."}</p>
+            <button type="button" className="inline-btn-danger" onClick={openDeleteConfirm} onMouseDown={(e) => createRipple(e)} disabled={deleting}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M5 4V3a1 1 0 011-1h4a1 1 0 011 1v1M6 7v5M10 7v5M3 4l1 9a1 1 0 001 1h6a1 1 0 001-1l1-9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              {deleting ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Delete collection" : "Удалить коллекцию")}
+            </button>
+          </section>
+        ) : null}
+
+        {modulesTotal > 0 ? (
+          <section className="collection-actions">
+            <h2>{lang === "en" ? "Modules" : "Модули"} <span>{modulesTotal}</span></h2>
+            <div>
+              <InstallAllButton modules={modules.filter(m => m.module != null).map(m => ({ developer: m.module!.source_owner || m.module!.developer, name: m.module!.name, platform: m.module!.platform }))} lang={lang} />
+              <button type="button" onClick={handleDownloadAll} onMouseDown={(e) => createRipple(e)} className="btn-dl-collection" disabled={downloading}>
+                <DownloadSimpleIcon size={16} weight="bold" />
+                {downloading ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : `${lang === "en" ? "Download all" : "Скачать всё"} (${modulesTotal})`}
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="collection-module-grid" ref={isOwner ? gridRef : undefined}>
+          {loadingModules && modules.length === 0 && modulesTotal > 0 ? (
+            Array.from({ length: Math.min(modulesTotal, 6) }, (_, i) => (
+              <div key={i} className="collection-module-card module-card is-skeleton" aria-hidden="true">
+                <div className="collection-skeleton collection-skeleton-banner" />
+                <div className="collection-skeleton collection-skeleton-title" />
+                <div className="collection-skeleton collection-skeleton-line" />
+                <div className="collection-skeleton collection-skeleton-line short" />
+                <div className="collection-skeleton collection-skeleton-meta" />
+              </div>
+            ))
+          ) : modulesError && modules.length === 0 ? (
+            <div className="collection-state glass-card" role="alert">
+              <WarningCircleIcon size={30} weight="duotone" />
+              <h2>{lang === "en" ? "Could not load modules" : "Не удалось загрузить модули"}</h2>
+              <p>{lang === "en" ? "Check your connection and try again." : "Проверь соединение и попробуй снова."}</p>
+              <button type="button" className="v-action primary" onClick={() => loadModulesPage(1)} disabled={loadingModules}>
+                {lang === "en" ? "Try again" : "Попробовать снова"}
+              </button>
+            </div>
+          ) : modules.length === 0 ? (
+            <div className="collection-state glass-card collection-empty">
+              <span className="folder-glyph" aria-hidden="true"><i /><i /></span>
+              <h2>{lang === "en" ? "This collection is empty" : "Коллекция пуста"}</h2>
+              <p>{lang === "en" ? "Add modules you like and keep them in one place." : "Добавь любимые модули и храни их в одном месте."}</p>
+              {isOwner ? (
+                <button type="button" className="v-action primary" onClick={openAddModules} onMouseDown={(e) => createRipple(e)}>
+                  <PlusIcon size={16} weight="bold" />
+                  {lang === "en" ? "Add modules" : "Добавить модули"}
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            modules.map((entry, index) => {
+              if (!entry?.module) return null;
+              const m = entry.module;
+              const tags = parseTags(m.tags);
+              return (
+                <article key={m.id} className="collection-module-card module-card" onMouseDown={(e) => { if (!(e.target as HTMLElement).closest("a,button")) createRipple(e); }}>
+                  <Link className="collection-module-main module-card-main" href={m.source_url ?? `/modules/${encodeURIComponent(m.source_owner || "unknown")}/${encodeURIComponent(m.name)}/source`}>
+                    <ModuleBanner alt={m.name} context={m.description} src={m.banner} className="module-banner-card" />
+                    <div className="collection-module-copy">
+                      <span className="module-head"><strong>{m.name}</strong><em>v{m.version}</em></span>
+                      <span className="module-class">{m.class_name}</span>
+                      <p>{m.description && m.description.length > 145 ? `${m.description.slice(0, 145).trim()}…` : m.description || (lang === "en" ? "Description is not added yet." : "Описание пока не добавлено.")}</p>
+                      <span className="module-meta"><b>{m.developer}</b></span>
+                    </div>
+                  </Link>
+                  {tags.length ? <span className="module-tags">{tags.map((tag, tagIndex) => <TagLink key={tag} tag={tag} index={tagIndex} onClick={(event) => event.stopPropagation()} />)}</span> : null}
+                  {isOwner ? (
+                    <span className="module-actions">
+                      <button type="button" className="module-move-btn" aria-label={`${lang === "en" ? "Move up" : "Выше"}: ${m.name}`} disabled={reordering || index === 0} onClick={() => moveModule(index, -1)}><ArrowUpIcon size={16} weight="bold" /></button>
+                      <button type="button" className="module-move-btn" aria-label={`${lang === "en" ? "Move down" : "Ниже"}: ${m.name}`} disabled={reordering || index === modules.length - 1} onClick={() => moveModule(index, 1)}><ArrowDownIcon size={16} weight="bold" /></button>
+                      <button type="button" onClick={() => handleRemoveModule(m.name, m.platform, m.source_owner)} onMouseDown={(e) => createRipple(e)} disabled={removingModule === m.name} className="module-remove-btn">
+                        {removingModule === m.name ? <SkeletonBar width={52} height={10} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : lang === "en" ? "Remove" : "Убрать"}
+                      </button>
+                    </span>
+                  ) : null}
+                  {isOwner ? (
+                    <span className="module-drag-handle" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="5" cy="3" r="1.5" fill="currentColor"/><circle cx="11" cy="3" r="1.5" fill="currentColor"/><circle cx="5" cy="8" r="1.5" fill="currentColor"/><circle cx="11" cy="8" r="1.5" fill="currentColor"/><circle cx="5" cy="13" r="1.5" fill="currentColor"/><circle cx="11" cy="13" r="1.5" fill="currentColor"/></svg>
+                    </span>
+                  ) : null}
+                </article>
+              );
+            })
+          )}
+        </section>
+
+        {hasMore ? (
+          <div className="load-more-wrap">
+            <button type="button" className="load-more-btn" onClick={loadMore} onMouseDown={(e) => createRipple(e)} disabled={loadingModules}>
+              {loadingModules ? <SkeletonBar width={120} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? `Load more (${modulesTotal - modules.length} left)` : `Загрузить ещё (осталось ${modulesTotal - modules.length})`)}
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      <ModalPresence open={showAddModules} onClose={() => setShowAddModules(false)} busy={addingModules} label={lang === "en" ? "Add modules to collection" : "Добавить модули в коллекцию"}>
+        <div className="collection-modal collection-add-modal">
+          <button className="modal-close" disabled={addingModules} onClick={() => setShowAddModules(false)} onMouseDown={(e) => createRipple(e)} aria-label={lang === "en" ? "Close" : "Закрыть"} type="button">×</button>
+          <div className="collection-kicker"><FolderSimpleIcon size={15} weight="fill" /><span>{lang === "en" ? "Add modules to collection" : "Добавить модули в коллекцию"}</span></div>
+          <h2>{meta.name}</h2>
+          <label className={`collection-search${moduleSearch ? " active" : ""}${searchingModules ? " loading" : ""}`}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" /><path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+            <input aria-label={lang === "en" ? "Search modules, classes, developers…" : "Поиск по модулям, классам, разработчикам…"} disabled={addingModules} value={moduleSearch} onChange={(e) => { setModuleSearch(e.target.value); setSelectedNames(new Set()); }} placeholder={searchingModules ? "" : moduleSearch ? `${searchResults.length} ${lang === "en" ? "modules found" : "модулей найдено"}` : lang === "en" ? "Search modules, classes, developers…" : "Поиск по модулям, классам, разработчикам…"} autoFocus />
+          </label>
+          <div className="collection-pick-list">
+            {moduleSearch.trim() && searchResults.length === 0 && !searchingModules ? (
+              <p className="collection-pick-empty">{lang === "en" ? "Nothing found" : "Ничего не найдено"}</p>
+            ) : searchResults.map((m) => {
+              const code = JSON.stringify({ module_name: m.name, platform: m.platform, source_owner: m.source_owner });
+              const sel = selectedNames.has(code);
+              return (
+                <div key={code} role="checkbox" tabIndex={addingModules ? -1 : 0} aria-checked={sel} aria-disabled={addingModules} aria-label={m.name} className={`collection-pick-row${sel ? " selected" : ""}`} onKeyDown={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); event.currentTarget.click(); } }} onClick={() => { if (addingModules) return; const next = new Set(selectedNames); sel ? next.delete(code) : next.add(code); setSelectedNames(next); }} onMouseDown={(e) => createRipple(e)}>
+                  <div className="collection-pick-info"><strong>{m.name}</strong><small>{m.developer} · {m.platform} · {m.class_name} · v{m.version}</small></div>
+                  <span className={`collection-pick-check${sel ? " on" : ""}`}>{sel ? <CheckIcon size={15} weight="bold" /> : <PlusIcon size={15} weight="bold" />}</span>
+                </div>
+              );
+            })}
+          </div>
+          {selectedNames.size > 0 ? (
+            <div className="collection-pick-actions">
+              <span>{selectedNames.size} {lang === "en" ? "selected" : "выбрано"}</span>
+              <button type="button" className="inline-btn-save" onClick={handleAddModules} onMouseDown={(e) => createRipple(e)} disabled={addingModules}>{addingModules ? <SkeletonBar width={90} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Add selected" : "Добавить выбранные")}</button>
+            </div>
+          ) : null}
+        </div>
       </ModalPresence>
 
-      { }
       <ModalPresence open={showDeleteConfirm} onClose={closeDeleteConfirm} busy={deleting} label={lang === "en" ? "Delete collection?" : "Удалить коллекцию?"}>
-          <div className="login-modal" onClick={(e) => e.stopPropagation()}>
-
-            <h2>{lang === "en" ? "Delete collection?" : "Удалить коллекцию?"}</h2>
-            <p>{lang === "en" ? "This action cannot be undone. All modules will be removed from this collection." : "Это действие нельзя отменить. Все модули будут удалены из коллекции."}</p>
-            <div className="vector-actions">
-              <button className="inline-btn-cancel" disabled={deleting} onClick={closeDeleteConfirm} onMouseDown={(e) => createRipple(e)}>{lang === "en" ? "Cancel" : "Отмена"}</button>
-              <button className="inline-btn-danger" onClick={handleDelete} onMouseDown={(e) => createRipple(e)} disabled={deleting}>{deleting ? <SkeletonBar width={70} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Delete" : "Удалить")}</button>
-            </div>
-            {deleteError ? <p role="alert" style={{ color: "#f87171" }}>{deleteError}</p> : null}
+        <div className="collection-modal collection-delete-modal">
+          <button className="modal-close" disabled={deleting} onClick={closeDeleteConfirm} onMouseDown={(e) => createRipple(e)} aria-label={lang === "en" ? "Close" : "Закрыть"} type="button">×</button>
+          <div className="collection-kicker"><WarningCircleIcon size={15} weight="fill" /><span>{lang === "en" ? "Danger zone" : "Опасная зона"}</span></div>
+          <h2>{lang === "en" ? "Delete collection?" : "Удалить коллекцию?"}</h2>
+          <p>{lang === "en" ? "This action cannot be undone. All modules will be removed from this collection." : "Это действие нельзя отменить. Все модули будут удалены из коллекции."}</p>
+          <div className="vector-actions">
+            <button type="button" className="inline-btn-cancel" disabled={deleting} onClick={closeDeleteConfirm} onMouseDown={(e) => createRipple(e)}>{lang === "en" ? "Cancel" : "Отмена"}</button>
+            <button type="button" className="inline-btn-danger" onClick={handleDelete} onMouseDown={(e) => createRipple(e)} disabled={deleting}>{deleting ? <SkeletonBar width={70} height={12} radius={4} style={{ display: "inline-block", verticalAlign: "middle" }} /> : (lang === "en" ? "Delete" : "Удалить")}</button>
           </div>
+          {deleteError ? <p role="alert" className="collection-error">{deleteError}</p> : null}
+        </div>
       </ModalPresence>
     </>
   );

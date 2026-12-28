@@ -12,12 +12,13 @@ import { ModuleBanner } from "./ModuleBanner";
 import { Byline } from "./CatalogCard";
 import { CommandCopy } from "./ModuleSections";
 
-type Preview={commands:ModuleCommand[];total:number;dependencies:string[]};
+type Preview={commands:ModuleCommand[];total:number;dependencies?:string[]};
 function Commands({item,lang}:{item:Card;lang:Lang}){
-  const [detail,setDetail]=useState<Preview|null>(null);
+  const [detail,setDetail]=useState<Preview|null>(item.preview??null);
   const [error,setError]=useState(false);
   const en=lang==="en";
   useEffect(()=>{
+    if(item.preview)return;
     const controller=new AbortController();
     const url="/api/web/module-view/"+encodeURIComponent(item.source_owner)+"/"+encodeURIComponent(item.name)+"?platform="+item.platform+"&preview=1";
     json<Preview>(url,{signal:controller.signal})
@@ -45,6 +46,7 @@ export function QuickView({item,lang,close,previous,next,position,size}:Props){
   const en=lang==="en";
   const last=useRef(item);
   const pane=useRef<HTMLDivElement>(null);
+  const touch=useRef<{x:number;y:number}|null>(null);
   const visible=item||last.current;
   useEffect(()=>{
     if(item)last.current=item;
@@ -69,7 +71,14 @@ export function QuickView({item,lang,close,previous,next,position,size}:Props){
     catch{toast.error(en?"Could not copy link":"Не удалось скопировать ссылку")}
   };
   return <ModalPresence open={!!item} onClose={close} label={name}>
-    <div ref={pane} className="peek">
+    <div ref={pane} className="peek" onTouchStart={e=>{
+        const pt=e.touches[0];touch.current=e.touches.length===1&&pt?{x:pt.clientX,y:pt.clientY}:null;
+      }} onTouchEnd={e=>{
+        const pt=e.changedTouches[0],start=touch.current;touch.current=null;
+        if(!pt||!start||document.querySelectorAll("dialog[open]").length!==1)return;
+        const dx=pt.clientX-start.x;
+        if(Math.abs(dx)>68&&Math.abs(dx)>2*Math.abs(pt.clientY-start.y))(dx>0?previous:next)?.();
+      }}>
       <div className="peek-bar">
         <button type="button" className="v-icon" disabled={!previous} onClick={previous} aria-label={en?"Previous module":"Предыдущий модуль"}><CaretLeftIcon size={19}/></button>
         <span>{position+1} / {size}</span>
@@ -87,9 +96,9 @@ export function QuickView({item,lang,close,previous,next,position,size}:Props){
         </div>
       </div>
       <div className="peek-actions">
-        <Link prefetch={false} href={path} className="v-action primary">{en?"Open module":"Открыть модуль"}<ArrowUpRightIcon size={18} weight="bold"/></Link>
+        <Link prefetch={true} href={path} className="v-action primary">{en?"Open module":"Открыть модуль"}<ArrowUpRightIcon size={18} weight="bold"/></Link>
         <Link href={path+"#module-code"} className="v-icon" prefetch={false} aria-label={en?"View code":"Смотреть код"}><CodeIcon size={22}/></Link>
-        <AddToCollectionButton moduleName={visible.name} owner={visible.source_owner} lang={lang} platform={visible.platform} compact key={visible.id}/>
+        <AddToCollectionButton saved={visible.saved} moduleName={visible.name} owner={visible.source_owner} lang={lang} platform={visible.platform} compact key={visible.id}/>
         {download&&<a href={download} data-filename={name+(visible.platform==="hotaru"?".hmod":".py")} className="v-icon" download aria-label={en?"Download":"Скачать"}><ArrowDownIcon size={20}/></a>}
       </div>
     </div>

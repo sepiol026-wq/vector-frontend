@@ -11,7 +11,7 @@ export function CatalogBackButton({ lang, className }: Props) {
   const router = useRouter();
   return (
     <button
-      className={className}
+      data-page-back className={className}
       onMouseDown={(e) => createRipple(e)}
       onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}
     >

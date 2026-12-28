@@ -1,41 +1,18 @@
-import type { CSSProperties } from "react";
+import {useId} from "react";
 
-export function OfficialBadge({ size = 16, title }: { size?: number; title?: string }) {
-  const label = title ?? "Official developer";
-
-  return (
-    <span
-      className="ob"
-      style={{ "--ob-size": `${size}px` } as CSSProperties}
-      role="img"
-      aria-label={label}
-      title={label}
-    >
-      <span className="ob-hex">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path
-            className="ob-check-path"
-            d="M5.5 12.5 L10 17 L18.5 7.5"
-            pathLength={1}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={3.4}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
-    </span>
-  );
+// A cut-glass rosette, recognisable down to the smallest author byline.
+export function OfficialBadge({size=18,title="Подтверждённый автор"}:{size?:number;title?:string}){
+  const id="seal"+useId().replace(/[^a-z0-9]/gi,"");
+  return <svg className="verified-mark" role="img" aria-label={title} width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <title>{title}</title>
+    <defs>
+      <linearGradient id={id} x1="4" y1="1" x2="18" y2="23" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#b8f5ff"/><stop offset=".36" stopColor="#55c8ff"/>
+        <stop offset=".64" stopColor="#339afa"/><stop offset="1" stopColor="#3761ee"/>
+      </linearGradient>
+    </defs>
+    <path d="M10 1.65a3.35 3.35 0 0 1 4 0l1.56 1.14 1.96.07a3.42 3.42 0 0 1 3.28 2.98l.26 1.91 1.23 1.47a3.48 3.48 0 0 1 .35 4.05l-1 1.65.04 1.94a3.4 3.4 0 0 1-2.7 3.4l-1.89.42-1.41 1.3a3.39 3.39 0 0 1-3.68.59l-1.85-.73-1.94.16a3.4 3.4 0 0 1-3.5-2.27L4 17.91l-1.52-1.22a3.44 3.44 0 0 1-1.09-4.1l.73-1.79-.19-1.94a3.42 3.42 0 0 1 2.26-3.55l1.83-.65L7.18 3A3.38 3.38 0 0 1 10 1.65Z" fill={"url(#"+id+")"} stroke="#acf1ff" strokeOpacity=".47" strokeWidth=".75"/>
+    <path fill="#fff" opacity=".17" d="M4.2 8q6-8 14-2l-6.7 4.1-7 3Z"/>
+    <path d="m6.75 12.35 3.34 3.27L17.6 8.3" stroke="#fff" strokeWidth="2.85" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
 }
-
-export const OFFICIAL_BADGE_CSS = `
-.ob{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;flex:0 0 auto;margin-left:6px;filter:drop-shadow(0 0 4px rgba(110,175,240,.4));animation:ob-pop .45s cubic-bezier(.34,1.56,.64,1) both}
-.ob-hex{display:inline-flex;align-items:center;justify-content:center;width:var(--ob-size,16px);height:var(--ob-size,16px);position:relative;clip-path:polygon(50% 0%,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:linear-gradient(155deg,#ffffff 0%,#eef3f8 28%,#c9d8e6 60%,#e6eef6 100%)}
-.ob-hex::before{content:"";position:absolute;inset:0;clip-path:polygon(50% 0%,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:linear-gradient(115deg,transparent 34%,rgba(255,255,255,.95) 46%,rgba(255,255,255,.18) 55%,transparent 68%);background-size:300% 300%;background-position:140% 0;animation:ob-sheen 3s ease-in-out infinite;pointer-events:none}
-.ob-hex svg{position:relative;z-index:1;display:block;width:56%;height:56%;color:#15283a;filter:drop-shadow(0 1px 1px rgba(255,255,255,.65))}
-.ob-check-path{stroke-dasharray:1;stroke-dashoffset:1;animation:ob-draw .55s cubic-bezier(.65,0,.35,1) .08s forwards}
-@keyframes ob-sheen{0%,55%{background-position:140% 0}100%{background-position:-140% 0}}
-@keyframes ob-draw{to{stroke-dashoffset:0}}
-@keyframes ob-pop{0%{transform:scale(0) rotate(-16deg)}60%{transform:scale(1.18) rotate(4deg)}100%{transform:scale(1) rotate(0)}}
-`;

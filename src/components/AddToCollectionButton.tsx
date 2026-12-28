@@ -1,4 +1,5 @@
 "use client";
+import {saveCollection} from "./CollectionCover";
 import { useState, useEffect } from "react";
 import { BookmarkSimpleIcon, CheckIcon, FolderSimpleIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { haptic } from "@/lib/tactile";
@@ -73,8 +74,7 @@ export function AddToCollectionButton({moduleName,owner,lang,platform="heroku",c
     }finally{setBusy(false)}
   }
   async function create(data:CollectionInput) {
-    const {collection}=await json<{collection:Collection}>("/api/collections",{method:"POST",
-      headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}).catch(()=>{throw new Error(en?"Could not create collection":"Не удалось создать коллекцию")});
+    const collection=await saveCollection(data,lang);
     setCreating(false);
     window.dispatchEvent(new Event("vector-collections"));
     await toggle(collection,true);

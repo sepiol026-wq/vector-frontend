@@ -27,7 +27,7 @@ export function SceneProvider({ children, initial }: { children: ReactNode; init
     const id = ++transition.current;
     setPending(value);
     const image = new Image();
-    image.src = sceneImage(value, !document.querySelector(".welcome"), window.innerWidth <= 760);
+    image.src = document.querySelector(".atlas")?"/scenes/atlas"+(value==="polar"?"":"-"+value)+(window.innerWidth<=760?"-sm":"")+".webp":sceneImage(value, !document.querySelector(".welcome"), window.innerWidth <= 760);
     try { await image.decode(); } catch { /* the CSS background colour remains usable offline */ }
     if (transition.current !== id) return;
     document.documentElement.dataset.scene = value;
@@ -40,7 +40,7 @@ export function SceneProvider({ children, initial }: { children: ReactNode; init
   </LazyMotion></MotionConfig>;
 }
 
-export function Landscape({ welcome = false }: { welcome?: boolean }) {
+export function Landscape({ welcome = false, atlas=false }: { welcome?: boolean;atlas?:boolean }) {
   const {scene} = useContext(SceneContext);
   const previous = useRef(scene);
   const x = useMotionValue(0);
@@ -51,21 +51,21 @@ export function Landscape({ welcome = false }: { welcome?: boolean }) {
 
   useEffect(() => {
     previous.current = scene;
-    if (!welcome || reduced || !window.matchMedia("(hover: hover) and (pointer:fine)").matches) return;
+    if (document.documentElement.dataset.motion==="off" || (!welcome&&!atlas) || reduced || !window.matchMedia("(hover: hover) and (pointer:fine)").matches) return;
     const move = (event: PointerEvent) => {
       x.set((.5 - event.clientX / window.innerWidth) * 18);
       y.set((.5 - event.clientY / window.innerHeight) * 12);
     };
     window.addEventListener("pointermove", move, {passive: true});
     return () => window.removeEventListener("pointermove", move);
-  }, [welcome, reduced, x, y, scene]);
+  }, [welcome, atlas, reduced, x, y, scene]);
 
-  const source = sceneImage(scene,!welcome);
-  return <div className={welcome ? "landscape entry-art" : "landscape skyline"} aria-hidden="true">
-    <m.div className="scenery" style={welcome && !reduced ? {x:shiftX, y:shiftY}:undefined}>
+  const source = atlas?"/scenes/atlas"+(scene==="polar"?"":"-"+scene)+".webp":sceneImage(scene,!welcome);
+  return <div className={welcome ? "landscape entry-art" : atlas?"landscape atlas":"landscape skyline"} aria-hidden="true">
+    <m.div className="scenery" style={(welcome||atlas) && !reduced ? {x:shiftX, y:shiftY}:undefined}>
       <m.picture key={scene} initial={previous.current === scene || reduced ? false : {opacity:0.35,scale:1.04}}
         animate={{opacity:1,scale:1}} transition={{duration: .48, ease: [.22,1,.36,1]}}>
-        <source media="(max-width:760px)" srcSet={sceneImage(scene,!welcome,true)}/>
+        <source media="(max-width:760px)" srcSet={atlas?source.replace(".webp","-sm.webp"):sceneImage(scene,!welcome,true)}/>
         <img alt="" src={source} fetchPriority="high" decoding="async" draggable={false}/>
       </m.picture>
     </m.div>

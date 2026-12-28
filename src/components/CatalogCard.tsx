@@ -1,8 +1,9 @@
 "use client";
+import {OfficialBadge} from "./OfficialBadge";
 
 import Link from "next/link";
 import { memo, type PointerEvent } from "react";
-import { ArrowDownIcon, CodeIcon, SealCheckIcon, ChatCircleIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, CodeIcon,  ChatCircleIcon } from "@phosphor-icons/react";
 import { authorName, describe, downloadFor, pathFor, platformLabel, prettyName, trackVisit, type Card, type Vote } from "@/lib/catalog";
 import type { Lang } from "@/lib/lang";
 import { AddToCollectionButton } from "./AddToCollectionButton";
@@ -12,7 +13,7 @@ import { ModuleBanner } from "./ModuleBanner";
 export function Byline({item,lang}:{item:Card;lang:Lang}) {
   return <Link className="byline" href={"/developers/"+encodeURIComponent(item.source_owner)} prefetch={false}>
     <span>{authorName(item)}</span>
-    {item.is_official_developer&&<SealCheckIcon size={16} weight="fill" aria-label={lang==="ru"?"Подтверждённый разработчик":"Verified developer"}/>}
+    {item.is_official_developer&&<OfficialBadge size={16} title={lang==="ru"?"Подтверждённый автор":"Verified author"}/>}
   </Link>;
 }
 
@@ -39,8 +40,8 @@ export const CatalogCard=memo(function CatalogCard({item,lang,priority=false,onO
   return <article className="tile" onPointerMove={light} data-platform={item.platform}>
     <ModuleBanner src={item.banner} alt={name} context={description} priority={priority}/>
     <div className="tile-top">
-      <span className="platform-label">{platformLabel(item.platform)}</span>
-      <AddToCollectionButton {...props} compact saved={saved}/>
+      <span className="platform-label"><i/>{platformLabel(item.platform)}</span>
+      <AddToCollectionButton {...props} compact saved={saved??item.saved}/>
     </div>
     <div className="tile-copy">
       <div className="tile-title">
@@ -57,8 +58,8 @@ export const CatalogCard=memo(function CatalogCard({item,lang,priority=false,onO
       <p>{description||(en?"Open the module to see available commands.":"Доступные команды есть в обзоре модуля.")}</p>
     </div>
     <div className="tile-bottom">
-      <ModuleRatingPanel {...props} small initial={{likes:item.likes??0,dislikes:item.dislikes??0,userAction}}/>
-      {!!item.comments_count&&<Link className="tile-comments" prefetch={false} href={path+"#module-comments"} aria-label={(en?"Discussion":"Обсуждение")+" · "+item.comments_count}><ChatCircleIcon size={17}/>{item.comments_count}</Link>}
+      <ModuleRatingPanel {...props} small initial={{likes:item.likes??0,dislikes:item.dislikes??0,userAction:item.user_action===undefined?userAction:item.user_action}}/>
+      {<Link className="tile-comments" prefetch={false} href={path+"#module-comments"} aria-label={(en?"Discussion":"Обсуждение")+" · "+item.comments_count}><ChatCircleIcon size={17}/>{item.comments_count??0}</Link>}
       <Link className="tile-code v-icon" prefetch={false} href={path+"#module-code"} onClick={()=>trackVisit(item)}
         title={en?"View source":"Смотреть код"} aria-label={(en?"Source":"Код")+" · "+name}><CodeIcon size={20}/></Link>
       {download&&<a href={download} data-filename={name+(item.platform==="hotaru"?".hmod":".py")} className="tile-download v-icon" onClick={()=>trackVisit(item)} download

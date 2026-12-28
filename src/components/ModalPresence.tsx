@@ -21,7 +21,8 @@ export function useSurfacePresence(open: boolean, ref: RefObject<HTMLElement | n
     const panel = modal ? surface.firstElementChild as HTMLElement | null : surface;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const animations: Animation[] = [];
-    const duration = reduced.matches ? 0 : open ? 280 : 180;
+    const mode=document.documentElement.dataset.motion;
+    const duration = reduced.matches||mode==="off"?0:mode==="fast"?110:open?245:155;
     for (const element of modal ? [surface, panel] : [panel]) {
       if (!element) continue;
       const computed = getComputedStyle(element);

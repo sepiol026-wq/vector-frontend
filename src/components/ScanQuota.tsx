@@ -1,5 +1,7 @@
 "use client";
 
+import "./scan-quota.css";
+
 export type SecurityQuota = {
   limit: number;
   remaining: number;
@@ -31,21 +33,6 @@ export function ScanQuota({ quota, lang, loading = false, error = false }: {
         {resetText ? <p className="scan-quota-reset">{en ? "Resets " : "Обновится "}<time dateTime={quota.reset_at}>{resetText} UTC</time></p> : null}
       </> : <><div className="scan-quota-placeholder" aria-hidden="true" /><p className="scan-quota-reset">{loading ? (en ? "Loading remaining scans…" : "Загружаем остаток проверок…") : error ? (en ? "Could not load the limit. Try again later." : "Не удалось загрузить лимит. Попробуйте позже.") : (en ? "Scan limit unavailable" : "Лимит проверок недоступен")}</p></>}
     </div>
-    <style>{`
-      .scan-quota{min-width:0;padding:16px;border:1px solid #2b2b2b;border-radius:12px;background:#111;color:#f1f1f1;font-size:13px;line-height:1.5;text-align:left}
-      .scan-quota-heading{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
-      .scan-quota-heading>span:first-child{font-weight:500}
-      .scan-quota-count{display:flex;align-items:baseline;gap:7px;white-space:nowrap;font-variant-numeric:tabular-nums}
-      .scan-quota-count strong{font-size:24px;line-height:1;font-weight:650;letter-spacing:-.04em}
-      .scan-quota-count>span{color:#b5b5b5;font-size:12px}
-      .scan-quota-meter,.scan-quota-placeholder{display:block;width:100%;height:6px;margin:12px 0 0;border:0;border-radius:999px;overflow:hidden;background:#303030;appearance:none}
-      .scan-quota-meter::-webkit-progress-bar{background:#303030;border-radius:999px}
-      .scan-quota-meter::-webkit-progress-value{background:#e5e5e5;border-radius:999px}
-      .scan-quota-meter::-moz-progress-bar{background:#e5e5e5;border-radius:999px}
-      .scan-quota .scan-quota-reset,.scan-quota .scan-quota-empty{margin:9px 0 0;font-size:12px;line-height:1.5;color:#b5b5b5;overflow-wrap:anywhere}
-      .scan-quota .scan-quota-empty{color:#f0ba78}
-      .scan-quota[data-state="exhausted"] .scan-quota-count strong{color:#f0ba78}
-      .scan-quota[data-state="loading"] .scan-quota-placeholder{background:#262626}
-    `}</style>
+
   </section>;
 }

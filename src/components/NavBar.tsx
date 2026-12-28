@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon, ChartBarIcon, FolderSimpleIcon, SquaresFourIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { Inbox } from "./Inbox";
 import { UserAvatar } from "./UserAvatar";
-import { SceneCycle } from "./Scenes";
+import { Studio } from "./Studio";
 import { Liquid } from "./Liquid";
 import { Optic } from "./Optic";
 import type { Lang } from "@/lib/lang";
 
-type Identity = { display_name: string; username: string | null; photo_url: string | null };
+type Identity = { avatar_key?:string; display_name: string; username: string | null; photo_url: string | null };
 type Tab = { label: string; href?: string; active?: boolean; onClick?: () => void };
 type Props = {
   user?: Identity | null;
@@ -97,11 +98,11 @@ export function NavBar({user:initialUser, tabs, backHref, lang, onUserClick, pro
   const selected = active>=0?active:visible.findIndex(tab=>tab.kind===implicit);
   return <header className="v-header">
     <div className="v-brand-block">
-      {backHref && <Link className="v-icon v-glass" href={backHref} prefetch={false} aria-label={en?"Back":"Назад"}><ArrowLeftIcon size={20}/></Link>}
+      {backHref && <Link data-page-back className="v-icon v-glass" href={backHref} prefetch={false} aria-label={en?"Back":"Назад"}><ArrowLeftIcon size={20}/></Link>}
       <Wordmark onExplore={onExplore}/>
     </div>
     {visible.length>0&&<nav className="v-dock v-glass" aria-label={en?"Navigation":"Навигация"}>
-      <Optic frost={9}/>
+      <Optic frost={6}/>
       <Liquid index={profile?visible.length:selected}/>
       {visible.map((tab,i)=>{
         const Icon=tab.kind==="search"?SquaresFourIcon:tab.kind==="stats"?ChartBarIcon:FolderSimpleIcon;
@@ -115,7 +116,8 @@ export function NavBar({user:initialUser, tabs, backHref, lang, onUserClick, pro
       </button>}
     </nav>}
     <div className="v-tools">
-      <SceneCycle lang={lang}/>
+      {user&&<Inbox lang={lang}/>}
+      <Studio lang={lang}/>
       <Language lang={lang}/>
       {user ? <button className="v-profile" type="button" title={user.display_name}
         aria-pressed={!!profile} aria-label={en?"Open profile":"Открыть профиль"} onClick={openProfile}>

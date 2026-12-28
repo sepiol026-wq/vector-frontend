@@ -1,4 +1,6 @@
 "use client";
+import type {CoverUpload} from "@/lib/catalog";
+import {CollectionCover} from "./CollectionCover";
 import { useState } from "react";
 import { PrivacySelect } from "@/components/PrivacySelect";
 import { createRipple } from "@/lib/ripple";
@@ -6,6 +8,7 @@ import { SkeletonBar } from "@/components/Skeleton";
 import { toast } from "sonner";
 
 type CollectionData = {
+  upload?:CoverUpload|null;
   name: string;
   description: string;
   privacy: "public" | "unlisted" | "private";
@@ -39,11 +42,13 @@ export function CollectionEditor({
   const [showAuthor, setShowAuthor] = useState(
     initial?.show_author ?? true,
   );
+  const [upload,setUpload]=useState<CoverUpload|null>();
+  const [reading,setReading]=useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
   async function handleSave() {
-    if (saving) return;
+    if (saving||reading) return;
     setSaveError("");
     if (!name.trim()) {
       setSaveError(lang === "en" ? "Name is required" : "Название обязательно");
@@ -58,7 +63,7 @@ export function CollectionEditor({
         name: name.trim(),
         description: description.trim(),
         privacy,
-        show_author: showAuthor,
+        show_author: showAuthor,upload,
       });
     } catch (e: unknown) {
       const err = e as { message?: string };
@@ -76,8 +81,9 @@ export function CollectionEditor({
     : lang === "en" ? "New Collection" : "Новая коллекция";
 
   const form = (
-    <div aria-busy={saving}>
+    <div className="collection-maker" aria-busy={saving||reading}>
       <h2>{heading}</h2>
+      <CollectionCover lang={lang} file={upload} onChange={setUpload} onReading={setReading} disabled={saving}/>
       <label className="collection-field">
         <span>{lang === "en" ? "Name" : "Название"}</span>
         <input
@@ -86,8 +92,8 @@ export function CollectionEditor({
           maxLength={200}
           placeholder={
             lang === "en"
-              ? "My awesome picks"
-              : "Мои крутые подборки"
+              ? "Tools for chats"
+              : "Например, для чатов"
           }
         />
       </label>
@@ -97,11 +103,11 @@ export function CollectionEditor({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           maxLength={2000}
-          rows={3}
+          rows={2}
           placeholder={
             lang === "en"
-              ? "A collection of must-have modules..."
-              : "Коллекция мастхэв-модулей..."
+              ? "What are these modules for?"
+              : "Чем полезна эта подборка?"
           }
         />
       </label>
@@ -111,14 +117,15 @@ export function CollectionEditor({
       </div>
       <label className="collection-field collection-editor-checkbox">
         <input
+          role="switch"
           type="checkbox"
           checked={showAuthor}
           onChange={(e) => setShowAuthor(e.target.checked)}
         />
         <span>
           {lang === "en"
-            ? "Show author on collection page"
-            : "Показывать автора на странице коллекции"}
+            ? "Show author"
+            : "Показывать автора"}
         </span>
       </label>
       <div className="collection-editor-actions">
@@ -133,7 +140,7 @@ export function CollectionEditor({
         <button
           onMouseDown={(e) => createRipple(e)}
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving||reading}
           className="collection-btn-save"
         >
           {saving

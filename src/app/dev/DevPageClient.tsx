@@ -6,6 +6,8 @@ import { NavBar } from "@/components/NavBar";
 import { DeveloperPanel, type AbuseSummary } from "@/components/DeveloperPanel";
 import { RippleButton } from "@/components/RippleButton";
 import { toast } from "sonner";
+import { CodeIcon } from "@phosphor-icons/react";
+import "./dev.css";
 
 type WebUser = {
   id: string; telegram_id: string; username: string | null;
@@ -42,26 +44,36 @@ function getLang(): "ru" | "en" {
   return match?.[1] === "en" ? "en" : "ru";
 }
 
-export default function DevPageClient() {
+type DevPageProps = {
+  initialUser?: WebUser | null;
+  initialModules?: ModuleCard[];
+  initialFlags?: AbuseFlag[];
+  initialSummary?: AbuseSummary | null;
+  initialBotUsername?: string;
+  initialLoadError?: boolean;
+  initialFlagsError?: boolean;
+};
+
+export default function DevPageClient({ initialUser, initialModules, initialFlags, initialSummary, initialBotUsername, initialLoadError, initialFlagsError }: DevPageProps) {
   const router = useRouter();
   const [lang, setLang] = useState<"ru" | "en">("ru");
-  const [user, setUser] = useState<WebUser | null>(null);
-  const [modules, setModules] = useState<ModuleCard[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [user, setUser] = useState<WebUser | null>(initialUser ?? null);
+  const [modules, setModules] = useState<ModuleCard[]>(initialModules ?? []);
+  const [loading, setLoading] = useState(initialModules === undefined);
+  const [loadError, setLoadError] = useState(initialLoadError ?? false);
   const [hidingModules, setHidingModules] = useState<Set<string>>(new Set());
   const [analyticsData, setAnalyticsData] = useState<any>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsDays, setAnalyticsDays] = useState(7);
   const [perModuleAnalytics, setPerModuleAnalytics] = useState<Record<string, any>>({});
   const [perModuleLoading, setPerModuleLoading] = useState<Set<string>>(new Set());
-  const [abuseFlags, setAbuseFlags] = useState<AbuseFlag[]>([]);
-  const [abuseSummary, setAbuseSummary] = useState<AbuseSummary | null>(null);
-  const [flagsLoading, setFlagsLoading] = useState(true);
-  const [flagsError, setFlagsError] = useState(false);
+  const [abuseFlags, setAbuseFlags] = useState<AbuseFlag[]>(initialFlags ?? []);
+  const [abuseSummary, setAbuseSummary] = useState<AbuseSummary | null>(initialSummary ?? null);
+  const [flagsLoading, setFlagsLoading] = useState(initialFlags === undefined);
+  const [flagsError, setFlagsError] = useState(initialFlagsError ?? false);
   const analyticsRequest = useRef<AbortController | null>(null);
   useEffect(() => () => analyticsRequest.current?.abort(), []);
-  const [botUsername, setBotUsername] = useState("");
+  const [botUsername, setBotUsername] = useState(initialBotUsername ?? "");
 
   useEffect(() => {
     setLang(getLang());
@@ -84,19 +96,26 @@ export default function DevPageClient() {
       .finally(() => setFlagsLoading(false));
   }, []);
   useEffect(() => {
-    fetch("/api/me", { credentials: "include" })
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(data => { if (!data.github_verified) { router.push("/"); return; } setUser(data.user); })
-      .catch((status) => { if (status === 401) router.push("/login"); });
-    fetch("/api/me/modules", { credentials: "include" })
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(data => { setModules(data.modules || []); setLoading(false); })
-      .catch(() => { setLoadError(true); setLoading(false); });
-    fetchFlags();
-    fetch("/api/tg-bot")
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(data => { setBotUsername(data.username || ""); })
-      .catch(() => {});
+    if (initialUser === undefined) {
+      fetch("/api/me", { credentials: "include" })
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(data => { if (!data.github_verified) { router.push("/"); return; } setUser(data.user); })
+        .catch((status) => { if (status === 401) router.push("/login"); });
+    }
+    if (initialModules === undefined) {
+      setLoadError(false);
+      fetch("/api/me/modules", { credentials: "include" })
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(data => { setModules(data.modules || []); setLoadError(false); setLoading(false); })
+        .catch(() => { setLoadError(true); setLoading(false); });
+    }
+    if (initialFlags === undefined) fetchFlags();
+    if (initialBotUsername === undefined) {
+      fetch("/api/tg-bot")
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(data => { setBotUsername(data.username || ""); })
+        .catch(() => {});
+    }
   }, []);
 
   const handleToggleModule = useCallback(async (id: string, hidden: boolean) => {
@@ -148,7 +167,7 @@ export default function DevPageClient() {
   }, [lang, fetchFlags]);
 
   return (
-    <main className="app-shell">
+    <main className="app-shell dev-shell">
 
       <NavBar
         user={user ? { display_name: user.display_name, username: user.username, photo_url: user.photo_url } : null}
@@ -163,16 +182,17 @@ export default function DevPageClient() {
       />
 
       <section className="dev-hero">
+        <span className="dev-kicker"><CodeIcon size={14} weight="bold" /> Vector · Developer</span>
         <h1>{lang === "en" ? "Developer Panel" : "Панель разработчика"}</h1>
-        <p>{lang === "en" ? "Manage your modules, toggle visibility, and view analytics." : "Управляй модулями, скрывай и смотри аналитику."}</p>
+        <p>{lang === "en" ? "Manage your modules, toggle visibility, track analytics and review vote signals." : "Управляй модулями, скрывай их, следи за аналитикой и проверяй сигналы накрутки."}</p>
       </section>
 
       {loading ? (
-        <section className="dev-skeleton">
+        <section className="dev-skeleton" aria-busy="true">
           {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="skel-row">
-              <div className="skel-line skel-title" />
-              <div className="skel-line skel-text" />
+            <div key={i} className="dev-skeleton-row">
+              <div className="dev-skeleton-line" />
+              <div className="dev-skeleton-line" />
             </div>
           ))}
         </section>
@@ -205,112 +225,15 @@ export default function DevPageClient() {
           <h2>{lang === "en" ? "No modules" : "Нет модулей"}</h2>
           <p>{lang === "en" ? "Upload modules to get started." : "Загрузи модули чтобы начать."}</p>
           <RippleButton
+            className="v-action primary"
             disabled={!botUsername}
             onClick={() => window.open(`https://t.me/${botUsername}`, "_blank")}
-            style={{
-              marginTop: 20,
-              padding: "10px 28px",
-              fontSize: 14,
-              fontWeight: 600,
-              background: "#f5f5f5",
-              color: "#111",
-              border: "none",
-              borderRadius: 10,
-              cursor: "pointer",
-            }}
           >
             {botUsername ? `@${botUsername}` : (lang === "en" ? "Open Bot" : "Открыть бота")}
           </RippleButton>
         </section>
       )}
 
-      <style>{`
-        html, body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-        .app-shell {
-          min-height: 100dvh;
-          padding: 16px clamp(14px, 3vw, 30px) 40px;
-          background: radial-gradient(circle at 18% -20%, rgba(255,255,255,.1), transparent 45%), #000;
-        }
-        @media (max-width: 640px) {
-          .app-shell { padding: 8px 14px 40px; }
-        }
-        .parallax-bg {
-          position: fixed;
-          inset: 0;
-          pointer-events: none;
-          overflow: hidden;
-          z-index: 0;
-        }
-        .p-layer {
-          position: absolute;
-          inset: -15%;
-          background-repeat: repeat;
-          opacity: .2;
-          filter: blur(.5px);
-        }
-        .dev-hero {
-          max-width: 1240px;
-          margin: 0 auto 20px;
-          padding: 24px 0;
-        }
-        .eyebrow {
-          font-size: 11px;
-          text-transform: uppercase;
-          letter-spacing: .06em;
-          color: #8b949e;
-          margin-bottom: 8px;
-        }
-        .dev-hero h1 {
-          font-size: clamp(28px, 4vw, 40px);
-          letter-spacing: -.035em;
-          font-weight: 700;
-          color: #e6edf3;
-          margin: 0 0 6px;
-        }
-        .dev-hero p {
-          color: #8b949e;
-          font-size: 14px;
-          margin: 0;
-        }
-        .dev-content {
-          max-width: 1240px;
-          margin: 0 auto;
-        }
-        .dev-skeleton {
-          max-width: 1240px;
-          margin: 0 auto;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .skel-row {
-          padding: 16px;
-          border: 1px solid #1f1f1f;
-          border-radius: 12px;
-          background: #090909;
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-        }
-        .skel-line {
-          border-radius: 6px;
-          background: linear-gradient(90deg, #111 25%, #1a1a1a 50%, #111 75%);
-          background-size: 200% 100%;
-        }
-        .skel-title { height: 14px; width: 40%; }
-        .skel-text { height: 10px; width: 70%; }
-        .dev-empty {
-          max-width: 1240px;
-          margin: 0 auto;
-          text-align: center;
-          padding: 60px 20px;
-          color: #8b949e;
-        }
-        .dev-empty h2 {
-          color: #c9d1d9;
-          margin-bottom: 8px;
-        }
-      `}</style>
     </main>
   );
 }

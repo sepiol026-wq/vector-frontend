@@ -1,22 +1,25 @@
 import type { Lang } from "./lang";
-import type { SecurityQuota } from "./module-view";
+import type { SecurityQuota, ModuleCommand } from "./module-view";
 
 export type Platform = "heroku" | "hotaru";
 export type Scope = "all" | Platform;
 export type Vote = "like" | "dislike";
 export type CatalogOrder = "personal" | "popular" | "new";
 export type Tab = "search" | "profile" | "collections" | "stats";
+export type Developer = {profile?:{display_name:string;avatar_key?:string;photo_url?:string|null}|null;author:string;display_name:string;module_count:number;likes:number;dislikes:number;is_official_developer:boolean};
 export type Card = {
+  reason?:"related"|"topic"|"author";
   id:string; platform:Platform; source_owner:string; name:string; class_name:string;
   description:string; locales?: Record<string,unknown> | null; version:string;
   banner?:string|null; developer:string; tags?:string[]; updated_at?:string;
   likes:number; dislikes:number; comments_count?:number;
+  preview?:{commands:ModuleCommand[];total:number};saved?:boolean;user_action?:Vote|null;
   source_download_url?:string; is_official_developer?:boolean;
 };
 export type CatalogPage = {modules:Card[]; has_more:boolean; next_offset:number; total?:number};
 export type Profile = {
-  user:{id:string;telegram_id:string;display_name:string;username:string|null;photo_url:string|null};
-  github_username:string|null;
+  user:{avatar_key?:string;id:string;telegram_id:string;display_name:string;username:string|null;photo_url:string|null};
+  telegram_linked?:boolean;github_username:string|null;
   github_verified:boolean;
   dev_panel_access:boolean;
   is_official_developer:boolean;
@@ -24,12 +27,14 @@ export type Profile = {
   security_quota:SecurityQuota;
 };
 export type Collection = {
+  banner?:{version:string;animated:boolean}|null;
   slug:string;name:string;description:string;privacy:string;show_author?:boolean;
   _count:{modules:number};updated_at?:string;
-  owner?:{telegram_id:string;display_name?:string;photo_url?:string|null;is_official_developer?:boolean};
-  has_module?:boolean;
+  owner?:{avatar_key?:string;telegram_id:string;display_name?:string;photo_url?:string|null;is_official_developer?:boolean};
+  covers?:Pick<Card,"name"|"banner"|"description"|"platform">[];has_module?:boolean;
 };
-export type CollectionInput = {name:string;description:string;privacy:string;show_author:boolean};
+export type CoverUpload = {image:File;focus:number;axis:"x"|"y"|null};
+export type CollectionInput = {upload?:CoverUpload|null;name:string;description:string;privacy:string;show_author:boolean};
 export type Filters = {q:string;scope:Scope;order:CatalogOrder;tag:string};
 
 export function parseFilters(params: Pick<URLSearchParams,"get">):Filters {

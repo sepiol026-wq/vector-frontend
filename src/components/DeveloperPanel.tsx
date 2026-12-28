@@ -75,7 +75,7 @@ function ActivityChart({ breakdown, lang, bucket, title }: { breakdown: any[]; l
 
   const types = ["view", "install", "raw_source", "search_impression"];
   const colors: Record<string, string> = {
-    view: "#58a6ff", install: "#3fb950", raw_source: "#bc8cff", search_impression: "#d29922",
+    view: "#8bd5ff", install: "#9bf6d9", raw_source: "#d2beff", search_impression: "#ffc58c",
   };
   const labels: Record<string, string> = {
     view: lang === "en" ? "Views" : "Просмотры",
@@ -156,7 +156,8 @@ function ActivityChart({ breakdown, lang, bucket, title }: { breakdown: any[]; l
     const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     bg.setAttribute("x", "0"); bg.setAttribute("y", "0");
     bg.setAttribute("width", String(wvalue)); bg.setAttribute("height", String(hvalue));
-    bg.setAttribute("fill", "#0d1117");
+    const bgFill = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim() || "#11191e";
+    bg.setAttribute("fill", bgFill);
     clone.insertBefore(bg, clone.firstChild);
     const xml = new XMLSerializer().serializeToString(clone);
     const img = new Image();
@@ -222,10 +223,10 @@ function ActivityChart({ breakdown, lang, bucket, title }: { breakdown: any[]; l
           onPointerLeave={() => { setHover(null); brushStartRef.current = null; setBrush(null); }}
         >
           {[0.25, 0.5, 0.75, 1].map((f) => (
-            <line key={f} x1={pl} x2={wvalue - pr} y1={yFor(maxTotal * f)} y2={yFor(maxTotal * f)} stroke="#1d2632" strokeWidth="1" />
+            <line key={f} x1={pl} x2={wvalue - pr} y1={yFor(maxTotal * f)} y2={yFor(maxTotal * f)} stroke="rgb(224 242 252 / .10)" strokeWidth="1" />
           ))}
           {[0, 0.5, 1].map((f) => (
-            <text key={f} x={pl - 8} y={yFor(maxTotal * f) + 3.5} textAnchor="end" fontSize="10" fill="#7d8590">{Math.round(maxTotal * f)}</text>
+            <text key={f} x={pl - 8} y={yFor(maxTotal * f) + 3.5} textAnchor="end" fontSize="10" fill="#91a1ac">{Math.round(maxTotal * f)}</text>
           ))}
 
           {mode !== "line" && visible.map((d, i) => {
@@ -257,7 +258,7 @@ function ActivityChart({ breakdown, lang, bucket, title }: { breakdown: any[]; l
               <g key={t}>
                 <polyline points={pts.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke={colors[t]} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" opacity={0.95} />
                 {pts.map((p, i) => (
-                  <circle key={i} cx={p.x} cy={p.y} r={active === i ? 3.8 : 2.4} fill={colors[t]} stroke="#0d1117" strokeWidth="1" opacity={active === i ? 1 : 0.9} />
+                  <circle key={i} cx={p.x} cy={p.y} r={active === i ? 3.8 : 2.4} fill={colors[t]} stroke="#11191e" strokeWidth="1" opacity={active === i ? 1 : 0.9} />
                 ))}
               </g>
             );
@@ -265,12 +266,12 @@ function ActivityChart({ breakdown, lang, bucket, title }: { breakdown: any[]; l
 
           {visible.map((d, i) => (
             (i % xStep === 0 || i === visible.length - 1) ? (
-              <text key={d} x={xFor(i)} y={hvalue - 10} textAnchor="middle" fontSize="10" fill="#7d8590">{formatDayShort(d, lang)}</text>
+              <text key={d} x={xFor(i)} y={hvalue - 10} textAnchor="middle" fontSize="10" fill="#91a1ac">{formatDayShort(d, lang)}</text>
             ) : null
           ))}
 
           {brushX && (
-            <rect x={Math.min(brushX[0], brushX[1])} y={pt} width={Math.abs(brushX[1] - brushX[0])} height={plotH} fill="#58a6ff" opacity={0.14} stroke="#58a6ff" strokeWidth="1" strokeDasharray="3 2" />
+            <rect x={Math.min(brushX[0], brushX[1])} y={pt} width={Math.abs(brushX[1] - brushX[0])} height={plotH} fill="#8bd5ff" opacity={0.14} stroke="#8bd5ff" strokeWidth="1" strokeDasharray="3 2" />
           )}
         </svg>
       </div>
@@ -281,8 +282,8 @@ function ActivityChart({ breakdown, lang, bucket, title }: { breakdown: any[]; l
             <span className="ac-legend-dot" style={{ background: colors[t] }} />{labels[t]}
           </span>
         ))}
-        <span style={{ color: "#6b7683", fontSize: 11 }}>{lang === "en" ? "per " : "за "}{bucket}</span>
-        {zoom && <span style={{ color: "#58a6ff", fontSize: 11 }}>· {formatDayShort(days[lo]!, lang)} – {formatDayShort(days[hi]!, lang)}</span>}
+        <span style={{ color: "var(--muted)", fontSize: 11 }}>{lang === "en" ? "per " : "за "}{bucket}</span>
+        {zoom && <span style={{ color: "var(--accent)", fontSize: 11 }}>· {formatDayShort(days[lo]!, lang)} – {formatDayShort(days[hi]!, lang)}</span>}
       </div>
       <details className="analytics-data"><summary>{lang === "en" ? "View chart data" : "Данные графика"}</summary><div role="region" aria-label={title} tabIndex={0}><table><thead><tr><th scope="col">{lang === "en" ? "Date" : "Дата"}</th>{types.map(type => <th scope="col" key={type}>{labels[type]}</th>)}</tr></thead><tbody>{days.map(day => <tr key={day}><th scope="row">{formatDayShort(day, lang)}</th>{types.map(type => <td key={type}>{dayMap.get(day)?.[type] || 0}</td>)}</tr>)}</tbody></table></div></details>
     </div>
@@ -631,25 +632,25 @@ function patternLabel(pattern: string, lang: "ru" | "en"): string {
 }
 
 function severityColor(severity: number): string {
-  if (severity >= 0.7) return "#da3633";
-  if (severity >= 0.4) return "#d29922";
-  return "#3fb950";
+  if (severity >= 0.7) return "#ff9b90";
+  if (severity >= 0.4) return "#ffc58c";
+  return "#9bf6d9";
 }
 
 export type AbuseSummary = { total: number; modules: number; ip_cluster: number; fp_cluster: number; velocity_anomaly: number; new_account_brigade: number };
 
 function SignalSummary({ data, lang }: { data: AbuseSummary | null; lang: "ru" | "en" }) {
   const patterns = [
-    { key: "ip_cluster", label: "IP · 5 мин", en: "IP · 5 min", color: "#58a6ff" },
-    { key: "fp_cluster", label: "Устройства · 5 мин", en: "Devices · 5 min", color: "#bc8cff" },
-    { key: "velocity_anomaly", label: "Частота · 5 мин", en: "Velocity · 5 min", color: "#d29922" },
-    { key: "new_account_brigade", label: "Новые аккаунты · 1 ч", en: "New accounts · 1 h", color: "#f0a16e" },
+    { key: "ip_cluster", label: "IP · 5 мин", en: "IP · 5 min", color: "#8bd5ff" },
+    { key: "fp_cluster", label: "Устройства · 5 мин", en: "Devices · 5 min", color: "#d2beff" },
+    { key: "velocity_anomaly", label: "Частота · 5 мин", en: "Velocity · 5 min", color: "#ffc58c" },
+    { key: "new_account_brigade", label: "Новые аккаунты · 1 ч", en: "New accounts · 1 h", color: "#9bf6d9" },
   ] as const;
   let offset = 0;
   return <div className="signal-summary">
     <div className="signal-ring">
       <svg viewBox="0 0 120 120" aria-hidden="true">
-        <circle cx="60" cy="60" r="50" fill="none" stroke="#242424" strokeWidth="8" />
+        <circle cx="60" cy="60" r="50" fill="none" stroke="rgb(224 242 252 / .12)" strokeWidth="8" />
         {patterns.map(item => {
           const length = data?.total ? data[item.key] / data.total * 100 : 0;
           const start = offset; offset += length;
@@ -759,7 +760,7 @@ export function DeveloperPanel({
         </button>
       </div>
 
-      {tab === "modules" ? <label className="dev-filter"><span>{lang === "en" ? "Find a module" : "Найти модуль"}</span><input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label> : null}
+      {tab === "modules" ? <label className="dev-filter"><span>{lang === "en" ? "Find a module" : "Найти модуль"}</span><input type="search" value={filter} onChange={event => setFilter(event.target.value)} placeholder={lang === "en" ? "Search by name or class" : "Поиск по названию или классу"} /></label> : null}
       {tab === "modules" ? (
         visibleModules.length ? (
           visibleModules.map((m) => (
@@ -893,69 +894,7 @@ export function DeveloperPanel({
         </p>
       )}
     </article>
-<style>{`.dev-panel-card{border:1px solid #1f1f1f;border-radius:14px;background:#090909;padding:18px}.dev-panel-title{display:flex;justify-content:space-between;align-items:center}.dev-panel-stats{font-size:12px;color:#8b949e}.dev-panel-tabs{display:flex;align-items:center;gap:2px;min-height:38px;margin:14px 0;padding:4px;border:1px solid rgba(255,255,255,.06);border-radius:999px;background:rgba(8,8,8,.72);overflow-x:auto;scrollbar-width:none}.dev-panel-tabs::-webkit-scrollbar{display:none}.dev-panel-tabs button{position:relative;overflow:hidden;flex:0 0 auto;padding:7px 14px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.45);font:500 13px inherit;letter-spacing:.02em;cursor:pointer;transition:.18s ease}.dev-panel-tabs button.active{color:#fff;background:rgba(255,255,255,.08)}.dev-panel-tabs button:hover:not(.active){color:rgba(255,255,255,.75);background:rgba(255,255,255,.04)}@media(max-width:640px){.dev-panel-tabs{min-height:34px;margin:12px 0;padding:3px}.dev-panel-tabs button{padding:5px 10px;font-size:11px}}.dpr-wrapper{margin-bottom:6px}.dpr-wrapper.expanded{margin-bottom:10px}.dev-panel-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #21262d;border-radius:10px;background:#0d1117;cursor:pointer;transition:.15s}.dev-panel-row:hover{border-color:#30363d}.dpr-wrapper.expanded .dev-panel-row{border-radius:10px 10px 0 0;border-bottom-color:transparent}.dpr-info{display:flex;flex-direction:column;gap:2px;min-width:0}.dpr-info strong{font-size:13px;color:#c9d1d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dpr-info small{font-size:11px;color:#8b949e}.dpr-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.dpr-hint{font-size:11px;color:#8b949e}.dpr-hint.hidden{color:#da3633}.dpr-toggle{padding:5px 12px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#c9d1d9;font-size:12px;cursor:pointer;transition:.15s;position:relative;overflow:hidden}.dpr-toggle:hover{border-color:#58a6ff}.dpr-toggle.hide{color:#da3633;border-color:#da3633;background:rgba(218,54,51,.08)}.dpr-toggle.restore{color:#3fb950;border-color:#3fb950;background:rgba(63,185,80,.08)}.dpr-spin{width:14px;height:14px;border:2px solid rgba(139,148,158,.2);border-top-color:#8b949e;border-radius:50%;animation:dpr-spin .5s linear infinite;display:inline-block}@keyframes dpr-spin{to{transform:rotate(360deg)}}
-.dpr-detail{border:1px solid #21262d;border-top:none;border-radius:0 0 10px 10px;background:#0a0a0a;padding:14px;display:flex;flex-direction:column;gap:12px}
-.dpr-banner{width:100%;max-height:160px;overflow:hidden;border-radius:8px;border:1px solid #1f1f1f}
-.dpr-banner img{width:100%;height:auto;object-fit:cover;display:block}
-.dpr-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:#8b949e}
-.dpr-meta span{background:#0d1117;padding:3px 8px;border-radius:5px;border:1px solid #1f1f1f}
-.dpr-text-block{display:flex;flex-direction:column;gap:8px}
-.dpr-desc{font-size:13px;color:#c9d1d9;line-height:1.5;margin:0}
-.dpr-changelog{margin:0}
-.dpr-changelog summary{font-size:12px;color:#8b949e;cursor:pointer;user-select:none}
-.dpr-changelog pre{font-size:11px;color:#8b949e;white-space:pre-wrap;background:#0d1117;padding:10px;border-radius:6px;margin-top:6px;max-height:200px;overflow-y:auto}
-.dpr-tags{display:flex;flex-wrap:wrap;gap:4px}
-.dpr-tag{font-size:10px;color:#8b949e;background:#111;border:1px solid #1f1f1f;padding:2px 8px;border-radius:4px}
-.dpr-tag.cmd{color:#a5d6ff;border-color:#1e3a5f}
-.dpr-tag.dep{color:#d2a8ff;border-color:#2a1a3e}
-.dpr-lists{display:flex;flex-direction:column;gap:8px}
-.dpr-list{display:flex;flex-direction:column;gap:4px}
-.dpr-list-label{font-size:11px;color:#8b949e;text-transform:uppercase;letter-spacing:.04em}
-.dpr-analytics-toggle{margin-top:2px}
-.dpr-analytics-toggle button{padding:5px 14px;border-radius:6px;border:1px solid #21262d;background:transparent;color:#8b949e;font-size:12px;cursor:pointer;transition:.15s}
-.dpr-analytics-toggle button:hover{border-color:#30363d;color:#c9d1d9}
-.dpr-analytics-toggle button.active{border-color:#58a6ff;color:#58a6ff;background:rgba(56,139,253,.08)}
-.dpr-loading{display:flex;align-items:center;gap:8px;font-size:12px;color:#8b949e;padding:8px 0}
-.dpr-loading-sk{display:flex;flex-direction:column;gap:8px}
-@keyframes skel-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
-.skel-line{height:14px;border-radius:6px;background:linear-gradient(90deg,#111 25%,#1a1a1a 50%,#111 75%);background-size:200% 100%;animation:skel-shimmer 1.6s ease-in-out infinite}
-.skel-title{width:65%;height:18px}
-.skel-text{width:90%;height:12px}
-.pm-analytics{display:flex;flex-direction:column;gap:10px}
-.pm-period{display:flex;gap:4px}
-.pm-period button{padding:3px 10px;border-radius:5px;border:1px solid #21262d;background:transparent;color:#8b949e;font-size:11px;cursor:pointer}
-.pm-period button.active{border-color:#58a6ff;color:#58a6ff;background:rgba(56,139,253,.08)}
-.pm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.pm-card{border:1px solid #1f1f1f;border-radius:8px;background:#060606;padding:10px;display:flex;flex-direction:column;gap:2px}
-.pm-label{font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:.04em}
-.pm-value{font-size:18px;font-weight:700;color:#e6edf3}
-.pm-recent{font-size:10px;color:#3fb950}
-.pm-chart{border:1px solid #1f1f1f;border-radius:8px;background:#060606;padding:10px;display:flex;flex-direction:column;gap:8px}
-.pm-svg{width:100%;height:auto}
-.pm-legend{display:flex;gap:12px;font-size:10px;color:#8b949e;flex-wrap:wrap}
-.pm-legend-item{display:inline-flex;align-items:center;gap:4px}
-.pm-legend-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex-shrink:0}
-.analytics-period{display:flex;gap:6px;margin-bottom:14px}.analytics-period button{padding:4px 12px;border-radius:6px;border:1px solid #21262d;background:transparent;color:#8b949e;font-size:12px;cursor:pointer;transition:.15s}.analytics-period button.active{border-color:#58a6ff;color:#58a6ff;background:rgba(56,139,253,.08)}.analytics-period button:hover:not(.active){border-color:#30363d;color:#c9d1d9}.analytics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}@media(max-width:640px){.analytics-grid{grid-template-columns:repeat(2,1fr)}}.analytics-card{border:1px solid #21262d;border-radius:10px;background:#0d1117;padding:14px;display:flex;flex-direction:column;gap:4px}.ac-label{font-size:11px;color:#8b949e;text-transform:uppercase;letter-spacing:.04em}.ac-value{font-size:22px;font-weight:700;color:#e6edf3}.analytics-chart{border:1px solid #21262d;border-radius:10px;background:#0d1117;padding:16px;margin-bottom:16px}.ac-title{font-size:14px;font-weight:600;color:#e6edf3;margin-bottom:12px}.ac-svg{width:100%;height:auto}.ac-legend{display:flex;gap:14px;margin-top:8px;font-size:11px;color:#8b949e;flex-wrap:wrap}.acle-view::before{content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:#58a6ff;margin-right:4px;vertical-align:middle}.acle-dl::before{content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:#3fb950;margin-right:4px;vertical-align:middle}.acle-src::before{content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:#bc8cff;margin-right:4px;vertical-align:middle}.acle-imp::before{content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:#d29922;margin-right:4px;vertical-align:middle}.analytics-modules{border:1px solid #21262d;border-radius:10px;background:#0d1117;padding:16px;margin-bottom:16px}.am-row{display:flex;align-items:center;gap:12px;margin-bottom:10px}.am-info{min-width:0;flex:1}.am-info strong{font-size:12px;color:#c9d1d9;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.am-info small{font-size:10px;color:#8b949e}.am-bar-bg{height:6px;background:#21262d;border-radius:3px;flex:1;overflow:hidden}.am-bar{height:100%;background:#58a6ff;border-radius:3px;transition:width .3s}.analytics-queries{border:1px solid #21262d;border-radius:10px;background:#0d1117;padding:16px}.aq-table{display:flex;flex-direction:column}.aq-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #161b22;font-size:12px}.aq-head{color:#8b949e;font-weight:600;font-size:11px;text-transform:uppercase}.aq-query{color:#c9d1d9}.aq-count{color:#8b949e}
-.dpr-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#da3633;color:#fff;font-size:10px;font-weight:700;vertical-align:middle}
-.dpr-flags{display:flex;flex-direction:column;gap:6px}
-.dpr-flag-row{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #1f1f1f;border-radius:10px;background:#0a0a0a;transition:.15s}
-.dpr-flag-row:hover{border-color:#30363d}
-.dpr-flag-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
-.dpr-flag-header{display:flex;flex-direction:column;gap:2px}
-.dpr-flag-header strong{font-size:13px;color:#c9d1d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dpr-flag-byline{font-size:11px;color:#8b949e}
-.dpr-flag-bar-wrap{display:flex;align-items:center;gap:8px}
-.dpr-flag-bar-bg{flex:1;height:5px;background:#1f1f1f;border-radius:3px;overflow:hidden}
-.dpr-flag-bar{height:100%;border-radius:3px;transition:width .3s}
-.dpr-flag-pct{font-size:11px;font-weight:600;min-width:36px;text-align:right}
-.dpr-flag-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:10px;color:#8b949e}
-.dpr-flag-meta span{background:#0d1117;padding:2px 7px;border-radius:4px;border:1px solid #1f1f1f}
-.dpr-flag-pattern-ip_cluster{color:#f0a16e;border-color:#3a2818}
-.dpr-flag-pattern-fp_cluster{color:#e2c08d;border-color:#3a2f18}
-.dpr-flag-pattern-new_account_brigade{color:#da3633;border-color:#3a1818}
-.dpr-flag-pattern-velocity_anomaly{color:#d29922;border-color:#3a2a18}
-.dpr-flag-review{flex-shrink:0;padding:5px 12px;border-radius:6px;border:1px solid #30363d;background:transparent;color:#8b949e;font-size:11px;cursor:pointer;transition:.15s;position:relative;overflow:hidden}
-.dpr-flag-review:hover{border-color:#3fb950;color:#3fb950}.ac-chart{border:1px solid #21262d;border-radius:10px;background:#0d1117;padding:16px;margin-bottom:16px}.ac-chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.ac-mode{display:flex;gap:4px}.ac-mode button{padding:4px 10px;border-radius:6px;border:1px solid #30363d;background:transparent;color:#8b949e;font-size:11px;cursor:pointer;transition:.15s}.ac-mode button.on{border-color:#58a6ff;color:#58a6ff;background:rgba(56,139,253,.08)}.ac-mode button:hover:not(.on){border-color:#30363d;color:#c9d1d9}.ac-readout{min-height:26px;display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px;color:#c9d1d9}.ac-readout-day{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.ac-readout-day b{color:#e6edf3}.ac-tt-item{display:inline-flex;align-items:center;gap:5px}.ac-tt-item i{display:inline-block;width:8px;height:8px;border-radius:2px}.ac-tt-hint{color:#6b7683;font-size:11px}.ac-legend{display:flex;gap:14px;margin-top:8px;font-size:11px;color:#8b949e;flex-wrap:wrap}.ac-legend-item{display:inline-flex;align-items:center;gap:5px}.ac-legend-dot{display:inline-block;width:9px;height:9px;border-radius:2px}.ac-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ac-btn{padding:4px 10px;border-radius:6px;border:1px solid #30363d;background:transparent;color:#8b949e;font-size:11px;cursor:pointer;transition:.15s}.ac-btn:hover{border-color:#58a6ff;color:#58a6ff}.ac-svg-wrap{width:100%;overflow-x:auto}.ac-svg{max-width:100%}@media(max-width:520px){.ac-chart{padding:12px}.ac-chart-head{flex-direction:column;align-items:flex-start;gap:8px}.ac-toolbar{width:100%;justify-content:space-between}.ac-legend{gap:8px 14px}}`}</style>
+
     </>
   );
 }
