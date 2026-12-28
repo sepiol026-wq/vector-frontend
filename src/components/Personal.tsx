@@ -24,6 +24,7 @@ import { ScanQuota } from "./ScanQuota";
 import { Liquid } from "./Liquid";
 import { ModalPresence } from "./ModalPresence";
 import { NativeSettings } from "./NativeSettings";
+import { Sessions } from "./Sessions";
 import { isMiniApp } from "./MiniAppAuth";
 
 type Props={
@@ -298,6 +299,7 @@ function Account({lang,profile,onProfile,onSearch,onLibrary,active:visibleTab}:P
           <Tune lang={lang}/><Appearance lang={lang}/>
         </section>
         <NativeSettings lang={lang}/>
+        {!mini&&<Sessions lang={lang} />}
         <button className="v-pane library-shortcut" onClick={onLibrary}><FolderSimpleIcon size={22} weight="duotone"/>{en?"My collections":"Мои коллекции"}<ArrowRightIcon size={20}/></button>
         <section className="v-pane my-ratings">
           <h2>{en?"My ratings":"Мои оценки"}<span>{ratings.length}</span></h2>

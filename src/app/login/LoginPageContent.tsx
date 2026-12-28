@@ -7,6 +7,7 @@ import { safeReturnUrl } from "@/lib/return-url";
 import { Landscape, ScenePicker } from "@/components/Scenes";
 import { Language, Wordmark } from "@/components/NavBar";
 import { TelegramLoginButton } from "@/components/TelegramLoginButton";
+import { LoginSheet } from "@/components/LoginSheet";
 import { bootstrapMiniAppSession, isMiniApp } from "@/components/MiniAppAuth";
 import { ModalPresence } from "@/components/ModalPresence";
 import type { Lang } from "@/lib/lang";
@@ -63,7 +64,7 @@ export function LoginPageContent({initialLang="ru",knownGuest=false,standalone=f
         {status==="start"||status==="mini"?<div className="v-action primary entering" role="status">
           {status==="mini"?(en?"Opening Vector…":"Открываем Vector…"):(en?"Sign in with Telegram":"Войти через Telegram")}</div>
           :<TelegramLoginButton returnUrl={knownGuest?(location.pathname+location.search):destination} lang={lang}/>}
-        {error&&<p role="alert" className="v-feedback">{error==="link_required"?(en?"Sign in with the app or bot once. Enable browser sign-in in your profile.":"Сначала войди через приложение или бота. В профиле подключи вход через браузер."):(en?"Could not finish sign-in. Please try again.":"Вход не завершён. Попробуй ещё раз.")}</p>}
+        {error&&<p role="alert" className="v-feedback">{error==="link_required"?(en?"Sign in with the QR code, the bot, or a code from another device.":"Войди по QR-коду, через бота или кодом с другого устройства."):(en?"Could not finish sign-in. Please try again.":"Вход не завершён. Попробуй ещё раз.")}</p>}
         {status==="failed"&&<p role="alert" className="v-feedback">{en?"Open the app again in Telegram or sign in via the bot.":"Открой Mini App заново или войди через бота."}</p>}
       </div>
     </section>

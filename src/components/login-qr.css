@@ -1,0 +1,112 @@
+/* Vector • themed QR sign-in */
+.qr-code {
+  --qr-light: #f3fbfc;
+  --qr-dark: #06110f;
+  --qr-radius: 26px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 268px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: var(--qr-radius);
+  padding: 9px;
+  background: linear-gradient(150deg, #ffffff24, #ffffff05 55%, #ffffff12), color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid #ffffff24;
+  box-shadow: 0 26px 60px -30px rgb(var(--accent-rgb) / .55), 0 10px 30px #0007, inset 0 1px 0 #ffffff2b;
+  isolation: isolate;
+}
+.qr-code::before {
+  content: "";
+  position: absolute;
+  inset: -25%;
+  z-index: -1;
+  border-radius: 44%;
+  background: radial-gradient(ellipse at 50% 50%, rgb(var(--accent-rgb) / .3), transparent 68%);
+  filter: blur(16px);
+  opacity: .9;
+  pointer-events: none;
+}
+.qr-code svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 19px;
+  overflow: visible;
+  background: var(--qr-light);
+  box-shadow: inset 0 0 0 1px #0002, 0 0 0 3px color-mix(in srgb, var(--qr-light) 88%, transparent);
+}
+.qr-plate-bg { fill: var(--qr-light); }
+.qr-dots { fill: var(--qr-dark); }
+.qr-eye { fill: var(--qr-dark); }
+.qr-eye-plate { fill: var(--qr-light); }
+.qr-eye-core { fill: var(--qr-dark); }
+.qr-logo-plate {
+  fill: var(--accent);
+  stroke: var(--qr-light);
+  stroke-width: 1.4px;
+  filter: drop-shadow(0 0 3px rgb(var(--accent-rgb) / .45));
+}
+.qr-logo-mark { fill: var(--qr-dark); }
+.qr-logo { transition: transform .5s var(--ease); transform-origin: center; }
+
+/* corner brackets that follow the code edge */
+.qr-corner {
+  position: absolute;
+  width: 21px;
+  height: 21px;
+  border: 2px solid var(--accent);
+  border-radius: 7px;
+  opacity: .85;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px rgb(var(--accent-rgb) / .55));
+}
+.qr-corner-tl { top: 2px; left: 2px; border-right: 0; border-bottom: 0; }
+.qr-corner-tr { top: 2px; right: 2px; border-left: 0; border-bottom: 0; }
+.qr-corner-bl { bottom: 2px; left: 2px; border-right: 0; border-top: 0; }
+.qr-corner-br { bottom: 2px; right: 2px; border-left: 0; border-top: 0; }
+
+html[data-theme=amoled] .qr-code {
+  --qr-light: #ffffff;
+  --qr-dark: #000000;
+}
+html[data-theme=amoled] .qr-code::before { opacity: .55; }
+html[data-scene=luna] .qr-dots,
+html[data-scene=luna] .qr-eye,
+html[data-scene=luna] .qr-eye-core { fill: #120d1e; }
+html[data-scene=dune] .qr-dots,
+html[data-scene=dune] .qr-eye,
+html[data-scene=dune] .qr-eye-core { fill: #170f08; }
+
+/* the code container in the QR sign-in sheet */
+.qr-card .qr-code { margin: 18px auto 14px; }
+.qr-card .qr-steps { display: grid; gap: 8px; margin: 0 auto 14px; max-width: 31ch; text-align: left; }
+.qr-card .qr-steps p { display: flex; align-items: flex-start; gap: 9px; font: 500 13.5px/1.5 var(--font); color: var(--muted); }
+.qr-card .qr-steps b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: rgb(var(--accent-rgb) / .12);
+  color: var(--accent);
+  font: 730 11.5px/1 var(--font);
+}
+.qr-card .qr-code-text {
+  font: 700 19px/1.4 var(--font);
+  letter-spacing: .2em;
+  color: var(--accent);
+}
+.qr-card .qr-code-text span { color: var(--muted); font-size: 13px; letter-spacing: .02em; margin-right: 5px; }
+.qr-state { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 32px; color: var(--muted); font: 600 13px/1.3 var(--font); }
+.qr-state b { color: var(--accent); }
+.qr-state svg { flex: none; }
+.qr-state[data-state=approved] { color: var(--accent); }
+.qr-state[data-state=expired] { color: #ffb5a8; }
+.qr-refresh { margin-top: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-logo { transition: none; }
+}

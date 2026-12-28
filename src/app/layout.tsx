@@ -12,6 +12,7 @@ import "@/components/modal-presence.css";
 import "@/components/shell.css";
 import "@/components/surfaces.css";
 import "@/components/sonner.css";
+import "@/components/login-sheet.css";
 
 export const viewport: Viewport = {
   width: "device-width", initialScale: 1, maximumScale: 1, userScalable: false, viewportFit: "cover", themeColor: "#070b0e", colorScheme:"dark",
