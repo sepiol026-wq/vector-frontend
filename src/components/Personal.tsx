@@ -271,6 +271,7 @@ function Account({lang,profile,onProfile,onSearch,onLibrary,active:visibleTab}:P
           <div className="account-id">Telegram ID<button onClick={()=>void copy()}>{user.telegram_id}<CopyIcon size={18}/></button></div>
           <ScanQuota quota={profile.security_quota} lang={lang}/>
         </section>
+        <Sessions lang={lang}/>
         <section className="v-pane">
           <h2><GithubLogoIcon weight="fill" size={23}/>GitHub</h2>
           {profile.github_verified?<>
@@ -299,7 +300,6 @@ function Account({lang,profile,onProfile,onSearch,onLibrary,active:visibleTab}:P
           <Tune lang={lang}/><Appearance lang={lang}/>
         </section>
         <NativeSettings lang={lang}/>
-        {!mini&&<Sessions lang={lang} />}
         <button className="v-pane library-shortcut" onClick={onLibrary}><FolderSimpleIcon size={22} weight="duotone"/>{en?"My collections":"Мои коллекции"}<ArrowRightIcon size={20}/></button>
         <section className="v-pane my-ratings">
           <h2>{en?"My ratings":"Мои оценки"}<span>{ratings.length}</span></h2>
