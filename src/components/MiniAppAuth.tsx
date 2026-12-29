@@ -3,7 +3,8 @@ import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { haptic, openExternal, option, requestFile, supported, telegram, type TelegramApp } from "@/lib/tactile";
 
-let pending: Promise<boolean> | null = null;
+type MiniAppSession={ok:boolean;changed?:boolean};
+let pending: { data:string; job:Promise<MiniAppSession> } | null = null;
 let sdk: Promise<TelegramApp|undefined> | undefined;
 let memoryInitData = "";
 const INIT_STORAGE_KEY = "vector_tg_initdata";
@@ -122,20 +123,30 @@ async function loadSDK() {
   return sdk;
 }
 
-export function bootstrapMiniAppSession(): Promise<boolean> {
-  if(!isMiniApp()) return Promise.resolve(false);
-  pending ??= (async()=>{
-    // Capture Telegram's signed parameters before a router can remove the hash.
-    const initData = miniAppInitData();
-    if (!initData) return false;
+function syncMiniAppSession(initData:string):Promise<MiniAppSession> {
+  if(!initData)return Promise.resolve({ok:false});
+  if(pending?.data===initData)return pending.job;
+  // Serialize cookie responses if Telegram changes account while a request is in flight.
+  const before=pending?.job;
+  const job=(async()=>{
+    await before?.catch(()=>{});
+    if(miniAppInitData()!==initData)return {ok:false};
     const response=await fetch("/api/auth/miniapp", {
       method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin",
       cache:"no-store", body:JSON.stringify({initData}),signal:AbortSignal.timeout(9000),
     });
-    if(!response.ok || !(await response.json()).ok) throw new Error("miniapp_auth_failed");
-    return true;
-  })().finally(()=>{pending=null});
-  return pending;
+    if(!response.ok)throw new Error("miniapp_auth_failed");
+    const data:MiniAppSession=await response.json();
+    if(!data.ok)throw new Error("miniapp_auth_failed");
+    return data;
+  })().finally(()=>{if(pending?.job===job)pending=null});
+  pending={data:initData,job};
+  return job;
+}
+
+export async function bootstrapMiniAppSession():Promise<boolean> {
+  if(!isMiniApp())return false;
+  return (await syncMiniAppSession(miniAppInitData())).ok;
 }
 
 function startGithubAuth(href:string,app:TelegramApp,event:MouseEvent){
@@ -327,13 +338,29 @@ export function TelegramBridge() {
         detach=attach(app,back);
       });
     };
-    const resume=()=>{if(document.visibilityState!=="hidden")connect()};
-    connect();
+    let checked="",inFlight="";
+    const checkIdentity=()=>{
+      if(!active||document.hidden||!isMiniApp())return;
+      const data=miniAppInitData();
+      if(!data||data===checked||data===inFlight)return;
+      inFlight=data;
+      void syncMiniAppSession(data).then(result=>{
+        if(!active||!result.ok||miniAppInitData()!==data)return;
+        checked=data;
+        if(result.changed)location.reload();
+      }).catch(()=>{}).finally(()=>{if(inFlight===data)inFlight=""});
+    };
+    const resume=()=>{if(!document.hidden){connect();checkIdentity()}};
+    window.addEventListener("vector-native",checkIdentity);
+    window.addEventListener("hashchange",resume);
     window.addEventListener("pageshow",resume);
     window.addEventListener("focus",resume);
     document.addEventListener("visibilitychange",resume);
+    resume();
     return ()=>{
       active=false;
+      window.removeEventListener("vector-native",checkIdentity);
+      window.removeEventListener("hashchange",resume);
       window.removeEventListener("pageshow",resume);
       window.removeEventListener("focus",resume);
       document.removeEventListener("visibilitychange",resume);

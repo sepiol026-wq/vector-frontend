@@ -222,7 +222,7 @@ a.ranking-row:hover{background:var(--field)}
   .account-settings,.account-activity{display:contents}
   .account-identity{gap:14px}
   .account-grid .v-pane{border-radius:21px}
-  .account-settings>:nth-child(2){order:2}
+  .account-github{order:2}
   .logout{order:3;justify-self:center}
   .library-head .primary{padding:0;width:46px}
   .library-head .primary span{display:none}

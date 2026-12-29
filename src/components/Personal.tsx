@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   ArrowRightIcon, ArrowsClockwiseIcon, CheckCircleIcon, CodeIcon, CopyIcon,
-  FolderSimpleIcon, GithubLogoIcon, GlobeIcon, MagnifyingGlassIcon, PlusIcon,
+  FolderSimpleIcon, GithubLogoIcon, GlobeIcon, MagnifyingGlassIcon, PlusIcon, SlidersHorizontalIcon,
   SignOutIcon, ThumbsDownIcon, ThumbsUpIcon, XIcon
 } from "@phosphor-icons/react";
 import { TelegramLogoIcon } from "@phosphor-icons/react";
@@ -14,16 +14,12 @@ import { json, pathFor, platformLabel, prettyName, type Developer, type Collecti
 import type { Lang } from "@/lib/lang";
 import { CollectionCard } from "./CollectionCard";
 import { CollectionEditor } from "./CollectionEditor";
-import { Tune } from "./Studio";
-import { ScenePicker } from "./Scenes";
-import { Appearance } from "./Appearance";
 import { RepositorySubmit } from "./RepositorySubmit";
 import { UserAvatar,authorAvatar } from "./UserAvatar";
 import { ModuleBanner } from "./ModuleBanner";
 import { ScanQuota } from "./ScanQuota";
 import { Liquid } from "./Liquid";
 import { ModalPresence } from "./ModalPresence";
-import { NativeSettings } from "./NativeSettings";
 import { Sessions } from "./Sessions";
 import { isMiniApp } from "./MiniAppAuth";
 
@@ -272,7 +268,7 @@ function Account({lang,profile,onProfile,onSearch,onLibrary,active:visibleTab}:P
           <ScanQuota quota={profile.security_quota} lang={lang}/>
         </section>
         <Sessions lang={lang}/>
-        <section className="v-pane">
+        <section className="v-pane account-github">
           <h2><GithubLogoIcon weight="fill" size={23}/>GitHub</h2>
           {profile.github_verified?<>
             <div className="connection-row"><CheckCircleIcon size={20} weight="fill"/>@{profile.github_username}
@@ -294,12 +290,9 @@ function Account({lang,profile,onProfile,onSearch,onLibrary,active:visibleTab}:P
         {!mini&&<button type="button" className="v-text-link logout" onClick={()=>setConfirm("logout")}><SignOutIcon size={20}/>{en?"Log out":"Выйти из аккаунта"}</button>}
       </div>
       <div className="account-activity">
-        <section className="v-pane account-theme">
-          <h2>{en?"Scenery":"Пейзаж"}</h2>
-          <ScenePicker lang={lang}/>
-          <Tune lang={lang}/><Appearance lang={lang}/>
-        </section>
-        <NativeSettings lang={lang}/>
+        <button type="button" className="v-pane library-shortcut" onClick={()=>window.dispatchEvent(new Event("vector-open-studio"))}>
+          <SlidersHorizontalIcon size={22}/>{en?"Appearance":"Оформление"}<ArrowRightIcon size={20}/>
+        </button>
         <button className="v-pane library-shortcut" onClick={onLibrary}><FolderSimpleIcon size={22} weight="duotone"/>{en?"My collections":"Мои коллекции"}<ArrowRightIcon size={20}/></button>
         <section className="v-pane my-ratings">
           <h2>{en?"My ratings":"Мои оценки"}<span>{ratings.length}</span></h2>

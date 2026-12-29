@@ -5,7 +5,6 @@ import {Appearance} from "./Appearance";
 import {ScenePicker} from "./Scenes";
 import {ModalPresence} from "./ModalPresence";
 import {NativeSettings} from "./NativeSettings";
-import {Language} from "./NavBar";
 import type {Lang} from "@/lib/lang";
 import "./studio.css";
 
@@ -55,6 +54,11 @@ export function Tune({lang}:{lang:Lang}){
 
 export function Studio({lang}:{lang:Lang}){
   const [open,setOpen]=useState(false);
+  useEffect(()=>{
+    const show=()=>setOpen(true);
+    window.addEventListener("vector-open-studio",show);
+    return ()=>window.removeEventListener("vector-open-studio",show);
+  },[]);
   const title=lang==="ru"?"Оформление":"Appearance";
   return <>
     <button className="v-icon v-glass studio-trigger" type="button" onClick={()=>setOpen(true)} title={title} aria-label={title}><SlidersHorizontalIcon size={22}/></button>
@@ -67,7 +71,6 @@ export function Studio({lang}:{lang:Lang}){
         <Tune lang={lang}/>
         <Appearance lang={lang}/>
         <NativeSettings lang={lang}/>
-        <div className="studio-lang">{lang==="ru"?"Язык":"Language"}<Language lang={lang}/></div>
         <button type="button" className="v-action primary" onClick={()=>setOpen(false)}>{lang==="ru"?"Готово":"Done"}</button>
       </div>
     </ModalPresence>

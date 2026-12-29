@@ -180,3 +180,10 @@ html[data-miniapp] .welcome{--page:min(calc(100% - (var(--gutter) + var(--safe-x
  .v-dock .v-tab{transition:color .12s}
  .v-header .v-dock:has(.mobile-profile) .v-tab{font-size:11px}
 }
+
+.dock-language{display:none}
+@media(max-width:860px){
+  .v-header:has(.v-dock) .v-tools>.v-language{display:none}
+  .v-dock .dock-language{display:flex;flex:0 0 clamp(44px,15vw,62px);min-width:0;align-items:center;justify-content:center;margin-inline-start:3px;border-inline-start:1px solid var(--line)}
+  .v-dock .dock-language .dock-language-button{flex:1;color:var(--accent)}
+}

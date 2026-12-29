@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeftIcon, ChartBarIcon, FolderSimpleIcon, SquaresFourIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ChartBarIcon, FolderSimpleIcon, SquaresFourIcon, TranslateIcon, UserCircleIcon } from "@phosphor-icons/react";
 import { Inbox } from "./Inbox";
 import { UserAvatar } from "./UserAvatar";
 import { Studio } from "./Studio";
@@ -33,11 +33,16 @@ export function Wordmark({onExplore}:{onExplore?:()=>void}) {
   </Link>;
 }
 
-export function Language({lang}:{lang:Lang}) {
+export function Language({lang,compact=false}:{lang:Lang;compact?:boolean}) {
   const [current, setCurrent] = useState(lang);
   const router = useRouter();
   const path = usePathname();
   useEffect(()=>setCurrent(lang),[lang]);
+  useEffect(()=>{
+    const sync=(event:Event)=>setCurrent((event as CustomEvent<Lang>).detail);
+    window.addEventListener("vector-lang-change",sync);
+    return ()=>window.removeEventListener("vector-lang-change",sync);
+  },[]);
   function change(next:Lang) {
     if(current===next)return;
     document.cookie="vector_lang="+next+"; Path=/; Max-Age=31536000; SameSite=Lax";
@@ -50,6 +55,12 @@ export function Language({lang}:{lang:Lang}) {
     setCurrent(next);
     window.dispatchEvent(new CustomEvent("vector-lang-change",{detail:next}));
     if(!["/","/search","/login"].includes(path))router.refresh();
+  }
+  if(compact){
+    const title=current==="ru"?"Переключить на английский":"Switch to Russian";
+    return <button className="v-tab dock-language-button" type="button" aria-label={title} title={title} onClick={()=>change(current==="ru"?"en":"ru")}>
+      <TranslateIcon size={22}/><span>{current.toUpperCase()}</span>
+    </button>;
   }
   return <div role="group" aria-label={current==="ru"?"Язык":"Language"} className="v-language v-glass">
     {(["ru","en"] as const).map(item=><button type="button" key={item} lang={item} aria-label={item==="ru"?"Русский":"English"}
@@ -114,6 +125,7 @@ export function NavBar({user:initialUser, tabs, backHref, lang, onUserClick, pro
       {user&&<button type="button" className="v-tab mobile-profile" aria-current={profile?"page":undefined} onClick={openProfile}>
         <UserCircleIcon size={22} weight={profile?"fill":"regular"}/><span>{en?"Profile":"Профиль"}</span>
       </button>}
+      <div className="dock-language"><Language lang={lang} compact/></div>
     </nav>}
     <div className="v-tools">
       {user&&<Inbox lang={lang}/>}
