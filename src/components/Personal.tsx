@@ -280,7 +280,7 @@ function Account({lang,profile,onProfile,onSearch,onLibrary,active:visibleTab}:P
           </>}
           <RepositorySubmit lang={lang}/>
         </section>
-        {!mini&&<section className="v-pane">
+        {!mini&&!profile.telegram_profile_supported&&<section className="v-pane">
           <h2><TelegramLogoIcon size={22} weight="fill"/>{en?"Browser sign-in":"Вход через браузер"}</h2>
           {profile.telegram_linked?<div className="connection-row"><CheckCircleIcon size={20} weight="fill"/>Telegram
             <button type="button" onClick={()=>setConfirm("telegram")}>{en?"Disconnect":"Отключить"}</button></div>:

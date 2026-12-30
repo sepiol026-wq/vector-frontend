@@ -1,150 +1,159 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowClockwiseIcon, CameraIcon, CheckCircleIcon, CircleNotchIcon,
-  RobotIcon, TelegramLogoIcon, XIcon,
-} from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
+import { ArrowClockwiseIcon, ArrowUpRightIcon, CircleNotchIcon, RobotIcon, XIcon } from "@phosphor-icons/react";
 import { ModalPresence } from "./ModalPresence";
 import { QrLogin } from "./QrLogin";
-import { QrScanner, scanCode } from "./QrScanner";
 import { haptic } from "@/lib/tactile";
 import type { Lang } from "@/lib/lang";
 
 type Challenge = { id: string; code: string; expires_at: string };
+type Ticket = { challenge: Challenge; bot: string };
+type Props = { method: "bot" | "qr"; lang: Lang; target: string; register?: boolean };
+type Failure = "expired" | "network" | "limit";
 
-/** One sign-in sheet: QR for another device, the bot deep link and code approval. */
-export function LoginSheet({ open, lang, onClose, onSignedIn }: {
-  open: boolean; lang: Lang; onClose: () => void; onSignedIn: () => void;
-}) {
+function Countdown({ expires, en }: {expires: number; en: boolean}) {
+  const [now,setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const left = Math.max(0, Math.ceil((expires - now) / 1000));
+  return <span className="access-timer" role="timer" aria-label={en ? "Time left" : "Осталось времени"}>
+    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+      <circle cx="10" cy="10" r="8" />
+      <circle cx="10" cy="10" r="8" pathLength="300" strokeDasharray={`${Math.min(left,300)} 300`}/>
+    </svg>
+    {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+  </span>;
+}
+
+export function LoginRequest({ method, lang, target, register }: Props) {
   const en = lang === "en";
-  const [challenge, setChallenge] = useState<Challenge>();
-  const [bot, setBot] = useState("");
-  const [error, setError] = useState<"expired" | "network" | null>(null);
-  const [mode, setMode] = useState<"qr" | "code">("qr");
-  const [scan, setScan] = useState(false);
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<"" | "approved" | "unknown">("");
-  const alive = useRef(true);
-
-  const load = useCallback(async () => {
-    setError(null); setNote(""); setChallenge(undefined); setCode("");
-    try {
-      const res = await fetch("/api/auth/telegram/bot?return_url=" + encodeURIComponent(location.pathname + location.search), { method: "POST", cache: "no-store" });
-      if (!res.ok) throw new Error();
-      const data = await res.json() as { challenge?: Challenge; already_auth?: boolean };
-      if (data.already_auth) { onSignedIn(); return; }
-      if (!data.challenge?.code) throw new Error();
-      const profile = await fetch("/api/tg-bot?login=1", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
-      if (!alive.current) return;
-      setBot(typeof profile?.username === "string" && /^[a-z0-9_]+$/i.test(profile.username) ? profile.username : "");
-      setChallenge(data.challenge);
-    } catch { if (alive.current) setError("network"); }
-  }, [onSignedIn]);
+  const qr = method === "qr";
+  const [ticket, setTicket] = useState<Ticket>();
+  const [failure, setFailure] = useState<Failure>();
+  const [retry, setRetry] = useState(0);
+  const [reconnecting,setReconnecting] = useState(false);
 
   useEffect(() => {
-    alive.current = true;
-    if (open) void load();
-    return () => { alive.current = false; };
-  }, [open, load]);
-
-  // Poll the challenge while the sheet is open: a QR scan or a bot tap approves it.
-  useEffect(() => {
-    if (!open || !challenge || error) return;
     const controller = new AbortController();
-    let timer: number | undefined;
-    let inFlight = false;
-    const poll = async () => {
-      if (controller.signal.aborted || inFlight || document.hidden) return;
-      inFlight = true;
+    const {signal} = controller;
+    let timer: number | undefined, expiry: number | undefined;
+    let active = true;
+    let polling = false;
+    let challenge: Challenge | undefined;
+    const finish = (error?: Failure) => {
+      if (!active) return;
+      active = false;
       window.clearTimeout(timer);
-      let delay = 1800;
+      window.clearTimeout(expiry);
+      if (error) setFailure(error);
+      else {
+        haptic("success");
+        window.location.replace(target);
+      }
+    };
+    const poll = async () => {
+      if (!active || !challenge || document.hidden || polling) return;
+      window.clearTimeout(timer);
+      polling = true;
+      let delay = 1750;
       try {
-        const res = await fetch("/api/auth/telegram/bot?id=" + encodeURIComponent(challenge.id), { signal: controller.signal, cache: "no-store" });
+        const res = await fetch("/api/auth/telegram/bot?id=" + encodeURIComponent(challenge.id), {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]), cache: "no-store",
+        });
+        if (res.status === 404 || res.status === 410) return finish("expired");
         if (!res.ok) throw new Error();
         const data = await res.json();
-        if (controller.signal.aborted) return;
-        if (data.status === "approved") { haptic("success"); onSignedIn(); return; }
-        if (data.status === "expired" || data.status === "consumed") { setError("expired"); return; }
-      } catch { delay = 4500; } finally { inFlight = false; }
-      if (!controller.signal.aborted) timer = window.setTimeout(poll, delay);
+        if (!active) return;
+        if (data.status === "approved") return finish();
+        if (data.status === "expired" || data.status === "consumed") return finish("expired");
+        setReconnecting(false);
+      } catch {
+        if (active) setReconnecting(true);
+        delay = 4000;
+      } finally { polling = false; }
+      if (active) timer = window.setTimeout(poll, delay);
     };
-    void poll();
+    const load = async () => {
+      const params = new URLSearchParams({method, return_url: target});
+      try {
+        const res = await fetch("/api/auth/telegram/bot?" + params, {
+          method: "POST", cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+        });
+        if (res.status === 429) return finish("limit");
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (data.already_auth) return finish();
+        if (!data.challenge?.id || !/^[a-f0-9]{32}$/.test(data.challenge.code)) throw new Error();
+        const username = data.bot_username || (await fetch("/api/tg-bot", {signal}).then(r => r.json())).username;
+        const bot = String(username || "").replace(/^@/,"");
+        if (!/^[a-z0-9_]{3,32}$/i.test(bot)) throw new Error();
+        if (!active) return;
+        challenge = data.challenge as Challenge;
+        const remaining = Date.parse(challenge.expires_at) - Date.now();
+        if (!(remaining > 0)) return finish("expired");
+        setTicket({challenge,bot});
+        expiry = window.setTimeout(() => finish("expired"), remaining);
+        timer = window.setTimeout(poll, 1700);
+      } catch { finish("network"); }
+    };
+    // A discarded render (Strict Mode or a fast close) should create no ticket.
+    timer = window.setTimeout(load, 0);
     document.addEventListener("visibilitychange", poll);
     window.addEventListener("focus", poll);
+    window.addEventListener("online", poll);
     return () => {
-      controller.abort(); window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", poll); window.removeEventListener("focus", poll);
+      active = false;
+      window.clearTimeout(timer); window.clearTimeout(expiry);
+      controller.abort();
+      document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("focus", poll);
+      window.removeEventListener("online", poll);
     };
-  }, [open, challenge, error, onSignedIn]);
+  }, [method, target, retry]);
 
-  /** Approves this device from an already signed-in device: paste or scan a code. */
-  const submitCode = async (value: string) => {
-    const cleaned = scanCode(value);
-    if (!cleaned) { setNote("unknown"); haptic("error"); return false; }
-    setBusy(true); setNote("");
-    try {
-      const res = await fetch("/api/auth/telegram/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: cleaned }) });
-      if (!res.ok) throw new Error();
-      setNote("approved"); setCode(""); setScan(false); haptic("success");
-      return true;
-    } catch { setNote("unknown"); haptic("error"); return false; }
-    finally { setBusy(false); }
-  };
+  if (failure) return <div className="access-state">
+    <p role="status">{failure === "expired" ? (en ? "This code has expired" : "Код больше не действует")
+      : failure === "limit" ? (en ? "Too many requests. Wait a minute." : "Много запросов. Подожди минуту.")
+      : (en ? "Couldn’t load the sign-in request" : "Не удалось подготовить вход")}</p>
+    <button className="v-action ghost" onClick={()=>{setFailure(undefined);setTicket(undefined);setReconnecting(false);setRetry(v=>v+1)}}>
+      <ArrowClockwiseIcon size={19}/>{en ? "Try again" : "Получить новый код"}</button>
+  </div>;
+  if (!ticket) return <div className="access-state" role="status"><CircleNotchIcon size={28} className="qr-spin"/>
+    {en ? "Preparing sign-in…" : "Готовим вход…"}</div>;
+  const { challenge, bot } = ticket;
+  return <div className="access-body">
+    {qr ? <QrLogin value={`https://t.me/${bot}?startapp=web_${challenge.code}`}
+      label={en ? "Scan with Vector on a signed-in device" : "Сканируй из профиля Vector на другом устройстве"}/>
+      : <div className="access-bot"><RobotIcon size={40} weight="duotone"/></div>}
+    <div className="access-match">
+      <span>{en ? "Code" : "Код"} <b>{challenge.code.slice(-6).toUpperCase()}</b></span>
+      <Countdown expires={Date.parse(challenge.expires_at)} en={en}/>
+    </div>
+    {qr ? <p>{en ? <>On your phone, open <b>Profile → Scan QR</b> in Vector and confirm the code.</>
+      : <>На телефоне открой в Vector <b>Профиль → Сканировать QR</b> и подтверди код.</>}</p>
+      : <>
+        <p>{en ? "Open the bot, press Start and confirm the same code. Return here to finish."
+          : "Открой бота, нажми «Запустить» и подтверди такой же код. Затем вернись сюда."}</p>
+        <a className="v-action primary" href={`https://t.me/${bot}?start=${register ? "register" : "login"}_${challenge.code}`}
+          target="_blank" rel="noopener noreferrer" onClick={()=>haptic("light")}>
+          {en ? "Open bot" : "Открыть бота"}<ArrowUpRightIcon size={19} weight="bold"/></a>
+      </>}
+    {reconnecting && <small role="status">{en ? "Reconnecting…" : "Возвращаем связь…"}</small>}
+  </div>;
+}
 
-  const short = challenge?.code.slice(-6).toUpperCase();
-  const link = bot ? `https://t.me/${bot}?start=login_${challenge?.code}` : `https://t.me/${bot}`;
-  const native = bot && challenge ? `https://t.me/${bot}?startapp=web_${challenge.code}` : "";
-  const title = en ? "Sign in with Telegram" : "Вход через Telegram";
-  return <>
-    <ModalPresence open={open} onClose={onClose} label={title} busy={busy}>
-      <section className="qr-card qr-login-sheet">
-        <button className="modal-close" aria-label={en ? "Close" : "Закрыть"} onClick={onClose}><XIcon size={20} /></button>
-        <h2>{title}</h2>
-        <div className="qr-mode" role="tablist" aria-label={en ? "Sign-in method" : "Способ входа"}>
-          <button type="button" role="tab" aria-selected={mode === "qr"} onClick={() => setMode("qr")}>{en ? "QR code" : "QR-код"}</button>
-          <button type="button" role="tab" aria-selected={mode === "code"} onClick={() => setMode("code")}>{en ? "Another device" : "Другое устройство"}</button>
-        </div>
-
-        {error ? <div className="qr-body">
-          <p>{error === "expired" ? (en ? "This sign-in has expired." : "Время входа истекло.") : (en ? "Could not reach Telegram." : "Не удалось связаться с Telegram.")}</p>
-          <button className="v-action primary" onClick={() => void load()}><ArrowClockwiseIcon size={20} />{en ? "Get a new code" : "Новый код"}</button>
-        </div> : !challenge || !native ? <div className="qr-body">
-          <CircleNotchIcon size={30} className="qr-spin" /><p>{en ? "Preparing a sign-in…" : "Готовим вход…"}</p>
-        </div> : mode === "qr" ? <div className="qr-body">
-          <QrLogin value={native} label={en ? "Scan to sign in with Telegram" : "Сканируй, чтобы войти через Telegram"} />
-          <p className="qr-code-text"><span>{en ? "Code" : "Код"}</span>{short}</p>
-          <div className="qr-steps">
-            <p><b>1</b>{en ? "Open the camera in Telegram, or use the camera button below." : "Открой камеру в Telegram или нажми кнопку камеры ниже."}</p>
-            <p><b>2</b>{en ? "Scan the code and confirm the sign-in." : "Сканируй код и подтверди вход."}</p>
-            <p><b>3</b>{en ? "This page signs in by itself." : "Эта страница войдёт сама."}</p>
-          </div>
-          <div className="qr-actions">
-            <button type="button" className="v-action ghost" onClick={() => setScan(true)}><CameraIcon size={19} />{en ? "Scan with camera" : "Сканировать камерой"}</button>
-            <a className="v-action primary" href={link} target="_blank" rel="noreferrer"><TelegramLogoIcon size={20} weight="fill" />{en ? "Confirm in the bot" : "Подтвердить в боте"}</a>
-          </div>
-          <p className="qr-state" role="status"><CircleNotchIcon size={16} className="qr-spin" />{en ? "Waiting for confirmation" : "Ждём подтверждения"}</p>
-        </div> : <div className="qr-body">
-          <p>{en ? "Already signed in on your phone? Type the short code from that page or scan its QR code." : "Уже вошёл с телефона? Введи короткий код с той страницы или сканируй её QR-код."}</p>
-          <form className="qr-code-form" onSubmit={(event) => { event.preventDefault(); void submitCode(code); }}>
-            <label htmlFor="qr-code-input">{en ? "Sign-in code" : "Код входа"}</label>
-            <div>
-              <input id="qr-code-input" value={code} onChange={event => setCode(event.target.value.toUpperCase())}
-                inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false}
-                placeholder="A1B2C3" maxLength={32} />
-              <button type="submit" className="v-action primary" disabled={!code.trim() || busy}>{busy ? "…" : (en ? "Confirm" : "Подтвердить")}</button>
-            </div>
-          </form>
-          <button type="button" className="v-action ghost" onClick={() => setScan(true)}><CameraIcon size={19} />{en ? "Scan the QR code" : "Сканировать QR-код"}</button>
-          <p className="qr-state" data-state={note === "approved" ? "approved" : note === "unknown" ? "expired" : undefined} role="status">
-            {note === "approved" && <><CheckCircleIcon size={18} weight="fill" />{en ? "Device approved. Go back to that page." : "Устройство подтверждено. Вернись на ту страницу."}</>}
-            {note === "unknown" && (en ? "Code not found or already used" : "Код не найден или уже использован")}
-          </p>
-        </div>}
-        {short && !error && <p className="qr-hint">{en ? "Code" : "Код"} <b>{short}</b> · {en ? "this code signs you in, keep it private." : "код открывает доступ к аккаунту, не пересылай его."}</p>}
-      </section>
-    </ModalPresence>
-    <QrScanner open={scan} lang={lang} onClose={() => setScan(false)} onCode={submitCode} />
-  </>;
+export function LoginSheet({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {
+  const en = props.lang === "en";
+  const title = props.method === "qr" ? (en ? "Sign in by QR" : "Войти по QR-коду")
+    : props.register ? (en ? "Join via bot" : "Регистрация через бота") : (en ? "Sign in via bot" : "Вход через бота");
+  return <ModalPresence open={open} onClose={onClose} label={title}>
+    <section className="access-dialog">
+      <button className="modal-close" aria-label={en ? "Close" : "Закрыть"} onClick={onClose}><XIcon size={20}/></button>
+      <h2>{title}</h2>
+      {open && <LoginRequest {...props}/>}
+    </section>
+  </ModalPresence>;
 }

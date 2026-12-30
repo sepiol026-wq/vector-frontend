@@ -10,6 +10,8 @@ import { ModalPresence } from "./ModalPresence";
 import { json } from "@/lib/catalog";
 import { haptic } from "@/lib/tactile";
 import type { Lang } from "@/lib/lang";
+import { parseAgent } from "@/lib/device";
+import { PairDevice } from "./PairDevice";
 import "./sessions.css";
 
 type Session = {
@@ -24,20 +26,14 @@ type Session = {
 };
 type Access = { allowed: boolean; available_at: string | null };
 
-function parseAgent(ua: string | null) {
-  const text = ua ?? "";
-  const device = /iPhone/i.test(text) ? "iPhone" : /iPad/i.test(text) ? "iPad" : /Android/i.test(text) ? "Android" : /Macintosh|Mac OS/i.test(text) ? "Mac" : /Windows/i.test(text) ? "Windows" : /Linux/i.test(text) ? "Linux" : "";
-  const browser = /Telegram/i.test(text) ? "Telegram" : /Edg\//i.test(text) ? "Edge" : /OPR\//i.test(text) ? "Opera" : /Chrome\//i.test(text) ? "Chrome" : /Safari\//i.test(text) ? "Safari" : /Firefox\//i.test(text) ? "Firefox" : "";
-  return { device, browser, small: !device && !browser };
-}
-
 function providerLabel(session: Session, lang: Lang) {
   const en = lang === "en";
   switch (session.provider) {
     case "miniapp": return en ? "Telegram Mini App" : "Telegram Mini App";
     case "oidc": return en ? "Browser sign-in" : "Вход через браузер";
     case "api": return en ? "API client" : "API-клиент";
-    case "bot": return en ? "Bot link" : "Ссылка из бота";
+    case "bot": return en ? "Telegram bot" : "Через бота";
+    case "qr": return en ? "QR code" : "По QR-коду";
     default: return parseAgent(session.user_agent).browser || (en ? "Browser" : "Браузер");
   }
 }
@@ -151,7 +147,8 @@ export function Sessions({ lang, refreshKey = 0 }: { lang: Lang; refreshKey?: nu
         <ArrowsClockwiseIcon size={18} />
       </button>
     </div>
-    <p>{en ? "Where your account is signed in now. Sign out anything you do not recognise." : "Где сейчас открыт твой аккаунт. Выйди везде, где не узнаёшь устройство."}</p>
+    <PairDevice lang={lang} onPaired={load}/>
+    <p>{en ? "Active sessions" : "Активные сеансы"}</p>
     {failed && !items ? <div className="session-empty" role="alert">
       <span>{en ? "Could not load devices." : "Не удалось загрузить устройства."}</span>
       <button type="button" className="v-text-link" onClick={() => void load()}>{en ? "Try again" : "Ещё раз"}</button>

@@ -19,7 +19,7 @@ export type Card = {
 export type CatalogPage = {modules:Card[]; has_more:boolean; next_offset:number; total?:number};
 export type Profile = {
   user:{avatar_key?:string;id:string;telegram_id:string;display_name:string;username:string|null;photo_url:string|null};
-  telegram_linked?:boolean;github_username:string|null;
+  telegram_linked?:boolean;telegram_profile_supported?:boolean;github_username:string|null;
   github_verified:boolean;
   dev_panel_access:boolean;
   is_official_developer:boolean;

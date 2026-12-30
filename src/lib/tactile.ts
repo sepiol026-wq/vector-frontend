@@ -11,6 +11,8 @@ export type TelegramApp = {
   downloadFile?:(options:{url:string;file_name:string},callback?:(accepted:boolean)=>void)=>void;
   openLink?:(url:string,options?:{try_instant_view?:boolean})=>void;
   openTelegramLink?:(url:string)=>void;
+  showScanQrPopup?:(params:{text:string},callback:(text:string)=>boolean)=>void;
+  closeScanQrPopup?:()=>void;
   openUrl?:(url:string)=>void;
   disableVerticalSwipes?:()=>void;enableVerticalSwipes?:()=>void;
   BackButton?:{show():void;hide():void;onClick(fn:()=>void):void;offClick(fn:()=>void):void};

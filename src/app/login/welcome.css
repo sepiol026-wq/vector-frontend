@@ -15,9 +15,7 @@
 .entry-main h1 span{display:inline-block;color:var(--accent);letter-spacing:-.052em;transition:color .42s}
 .entry-intro{max-width:min(42vw,445px);color:#c3d0d5;font:500 clamp(17px,1.33vw,22px)/1.55 var(--font);letter-spacing:-.014em;text-wrap:pretty;margin:clamp(22px,3vh,36px) 0 clamp(33px,4.6vh,60px)}
 .entry-auth{position:relative;min-height:92px;width:fit-content}
-.signin-row{gap:12px}
 .entry-auth .v-action{min-height:62px;padding:0 30px;font:760 17px/1 var(--font);gap:13px;letter-spacing:-.02em}
-.entry-auth .qr-trigger{width:62px;height:62px;background-color:#39484e55}
 .entry-auth .entering{padding-left:66px}
 .entry-auth .v-feedback{margin-top:13px}
 .entry-footer{padding:24px 0 calc(var(--safe-bottom) + clamp(24px,4.8vh,64px))}
@@ -37,7 +35,6 @@
   .entry-art::after{background:linear-gradient(#020609 0%,transparent 30%,transparent 65%,#020609 90%)}
   .entry-main h1{font-size:6.5vw}
   .entry-auth .v-action{font-size:16px;min-height:54px;padding-inline:24px}
-  .entry-auth .qr-trigger{width:54px;height:54px}
 }
 @media(max-width:760px){
   .welcome{--gutter:clamp(20px,6.2vw,40px);grid-template-rows:auto minmax(clamp(224px,38svh,432px),1fr) auto auto}
@@ -55,7 +52,6 @@
   .entry-intro{max-width:370px;margin:17px auto clamp(20px,3.5vh,37px);font-size:clamp(15px,3.8vw,18px);line-height:1.5;text-wrap:balance}
   .entry-auth{margin:auto;width:min(100%,390px);min-height:62px}
   .entry-auth .v-action{font-size:16px;min-height:57px;width:100%;padding-inline:14px}
-  .entry-auth .qr-trigger{display:none}
   .entry-auth .v-feedback{justify-content:center}
   .entry-footer{grid-row:4;padding:clamp(22px,3.8svh,46px) 0 calc(var(--safe-bottom) + 20px);margin-top:auto;max-width:390px}
   .entry-github{gap:5px;font-size:13px}
@@ -81,8 +77,85 @@
   .entry-intro{width:46%;font-size:13px;margin:12px 0 16px}
   .entry-auth{margin:0;width:fit-content;min-height:46px}
   .entry-auth .v-action{font-size:14px;min-height:46px;padding:0 16px}
-  .entry-auth .qr-trigger{display:none}
   .entry-footer{padding:4px 0 10px;max-width:none}
   .entry-footer .scenes{padding:4px}
   .entry-footer .scene-thumb{height:38px;width:58px}
+}
+
+/* The guest cover stays immersive. /login puts both devices in one view. */
+.entry-main .entry-auth { width: min(100%, 364px); }
+.entry-main .entry-intro { margin-bottom: clamp(20px,3.8vh,38px); }
+.entry-auth .sign-in .v-action { min-height: 56px; padding-inline: 14px; }
+.entry-main .entry-auth:has(.entering) { min-height: 158px; }
+.entry-auth .entering { width:100%; justify-content:center; padding:0; }
+.welcome-access .entry-art::after { background: linear-gradient(100deg,#020608aa,#02060826 52%,#02060868); }
+.access-panel {
+  width:min(var(--page),820px); margin:auto; position:relative; isolation:isolate;
+  display:grid; grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); align-items:center;
+  padding: clamp(24px, 3.5vw, 48px);
+  border-radius: 40px;
+  background: linear-gradient(145deg,#edffff13,transparent 55%),color-mix(in srgb,var(--canvas) 73%,transparent);
+  border:1px solid #edfffd2e;
+  box-shadow:inset 0 1px 0 #ffffff25, inset 0 -1px 0 #ffffff0f,0 32px 86px -24px #000b;
+  -webkit-backdrop-filter:blur(30px) saturate(1.35);backdrop-filter:blur(30px) saturate(1.35);
+}
+html[data-glass=solid] .access-panel,html[data-glass=matte] .access-panel{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+.access-panel:has(.access-intro:only-child){grid-template-columns: 1fr;width:min(var(--page),480px);text-align:center}
+.access-intro:not(:only-child){padding-right:clamp(22px,3.6vw,48px)}
+.access-intro h1 { font:740 clamp(31px,3vw,44px)/1.1 var(--font);letter-spacing:-.052em;text-wrap:pretty; }
+.access-intro>p {font:510 16px/1.53 var(--font); color:#c0cfd3;margin:16px 0 26px;text-wrap:pretty}
+.access-intro .entry-auth {width:100%; min-height:158px}
+.access-intro .entry-auth .v-action {font-size:16px}
+.access-qr {position:relative;text-align:center;padding-left:clamp(22px,3.6vw,48px);min-height:388px;display:grid;align-content:center}
+.access-qr::before {content:"";position:absolute;inset:0 auto 0 0;width:1px;background:linear-gradient(transparent,#f3ffff42 22% 78%,transparent)}
+.access-qr h2 {display:flex;align-items:center;justify-content:center;gap:8px;font-size:19px;letter-spacing:-.035em;font-weight:720}
+.access-qr h2 svg {color:var(--accent)}
+@media(max-width:760px) {
+  .welcome:not(.welcome-access){grid-template-rows:auto minmax(clamp(165px,27svh,352px),1fr) auto auto}
+  .welcome:not(.welcome-access) .entry-art {height:clamp(260px,45svh,540px)}
+  .welcome:not(.welcome-access) .entry-art .scenery img {object-position:90% 51%}
+  .entry-main .entry-intro{margin:14px auto 22px}
+  .entry-main h1{font-size:clamp(39px,min(12vw,6.6svh),64px)}
+  .entry-footer{padding-top:clamp(8px,2.1svh,22px)}
+  .welcome.welcome-access {grid-template-rows:auto 1fr auto;}
+  .welcome.welcome-access .entry-art {inset:0; height:100%; mask-image:none}
+  .welcome-access .entry-art .scenery img {object-position:80% 50%}
+  .welcome-access .entry-art::after {background:linear-gradient(#0206081c,#02060877 45%,#020608ed)}
+  .welcome-access .entry-footer{grid-row:3;padding-top:12px}
+  .access-panel {width:min(calc(100% - 28px - var(--safe-x)*2),440px);grid-template-columns:1fr;margin-block:auto;gap:8px;text-align:center;border-radius:32px;padding:24px 22px 21px}
+  .access-panel:has(.access-intro:only-child) {width:min(calc(100% - 28px - var(--safe-x)*2),440px)}
+  .welcome-access .entry-top {padding-bottom:18px}
+  .access-intro:not(:only-child) {padding:0}
+  .access-intro h1{font-size:31px}
+  .access-intro>p {margin:9px auto 18px;font-size:14px;max-width:33ch;text-wrap:balance}
+  .access-intro .entry-auth .sign-in .v-action{min-height:50px}
+  .access-qr{padding:18px 0 0;min-height:310px;align-content:start}
+  .access-qr::before {height:1px;width:100%;background:linear-gradient(90deg,transparent,#ffffff33,transparent)}
+  .access-qr .access-body {margin-top:11px;gap:10px}
+  .access-qr .qr-code {width: min(100%, 23svh, 196px);min-width:175px}
+  .access-qr .access-body p{font-size:13px;text-wrap:balance}
+  .access-qr h2 {font-size:17px}
+}
+@media(max-width:760px) and (max-height:730px) {
+  .welcome:not(.welcome-access) .entry-art {height:38svh;min-height:225px}
+  .entry-main .entry-intro {margin:10px auto 15px}
+  .entry-main .sign-in .v-action{min-height:50px}
+  .entry-footer {padding-top:5px}
+  .welcome-access .entry-top {padding-block:10px}
+  .access-intro>p{margin:6px auto 12px}
+  .access-qr {padding-top:12px;min-height:293px}
+  .access-panel{padding:17px 14px;gap:0}
+  .access-intro .entry-auth{min-height:144px}
+  .access-intro h1{font-size:27px}
+}
+@media(orientation:landscape) and (max-height:520px) {
+  .welcome:not(.welcome-access) .entry-art{height:100%}
+  .entry-main .entry-auth{width:min(44vw,340px)}
+  .entry-main .entry-intro {display:none}
+  .entry-main h1{margin:4px 0 16px}
+  .access-panel {grid-template-columns:1fr 1fr;gap:24px;width:var(--page);padding:20px}
+  .access-qr {padding:0;min-height:0}
+  .access-qr::before {display:none}
+  .access-qr .qr-code {width:162px}
+  .access-qr .access-body{gap:7px;margin-top:8px}
 }
